@@ -3,7 +3,7 @@
 The [community site](https://jpe230.github.io/Y2Reborn/) uses the MIT-licensed
 [upstream site](https://schulzcode.github.io/Y2Reborn/) from baseline 322.
 Publish the contents of this directory from spotify-preview to the root of
-gh-pages. Keep the OAuth callback on a separate host.
+gh-pages. Keep the callback directory at its registered path. It has no analytics or third-party scripts.
 
 - Colours and type are the base skin's (`crates/reborn-ui/src/theme.rs`); the font is Open Sans, a Latin subset
   made with `pyftsubset` (`fonts/OpenSans-OFL.txt`).

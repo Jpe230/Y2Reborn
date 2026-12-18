@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Spotify · Y2Reborn</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#0c0d10;color:#fafafa}
+body{margin:0;display:grid;place-items:center;min-height:100svh}
+main{width:min(86%,25rem);padding:3rem 0}
+small{font-weight:700;color:#aab1bc;letter-spacing:.1em}
+h1{font-size:2rem;line-height:1.12;letter-spacing:-.04em;margin:.7em 0 .4em}
+p{color:#c2c7cf;overflow-wrap:anywhere}
+a{color:#73eca4}
+i{display:block;margin:2rem 0;width:3rem;height:3rem;border:10px solid #35383f;border-top-color:#73eca4;border-radius:50%}
+.busy{animation:spin 1.2s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.busy{animation:none}}
+</style>
+<main>
+<small>Y2REBORN &nbsp; / &nbsp; SPOTIFY</small>
+<i></i>
+<h1>Connect your player</h1>
+<p id="hint">Open Spotify settings on your Y2 and scan the sign-in code. Use this address for the Spotify redirect.</p>
+<p id="address"></p>
+<p>This page stores no API keys or Spotify tokens. During sign-in the host receives a temporary code and state. The browser keeps pairing details in this tab while you approve.</p>
+<a id="guide" href="https://jpe230.github.io/Y2Reborn/setup/" hidden>Read the setup guide</a>
+<a hidden>Return to your Y2</a>
+<noscript>Turn on JavaScript to finish signing in.</noscript>
+</main>
+<script src="./return.js"></script>
+</html>

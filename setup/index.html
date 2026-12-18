@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Pair Spotify · Y2Reborn</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+main>section{max-width:48rem}h1{font-size:clamp(2.6rem,7vw,4.2rem);margin-bottom:.5em}h2{font-size:1.6rem;margin-top:1em}
+.way{margin:1rem 0;overflow-wrap:anywhere}.way p:last-child{margin-bottom:0}
+code{overflow-wrap:anywhere}.button{font:inherit;cursor:pointer;border:0}output{margin-left:.7em}
+</style>
+<header class="bar"><a class="brand" href="../">‹ Y2Reborn</a><a class="button small" href="../#install">Installation</a></header>
+<main><section class="faq">
+<p class="eyebrow">Spotify · Phone setup</p>
+<h1>Pair your Y2.</h1>
+<p class="lead">For the Spotify edition firmware, currently in development. Keep this guide open beside your Y2’s QR page. You’ll need Spotify Premium and a trusted private Wi-Fi network.</p>
+<article class="way">
+<h3><span class="step">1</span> Open the player’s wizard</h3>
+<p>On the Y2, open Settings → Spotify. Turn on Spotify Streaming and select Sign In to Spotify or Reconnect Spotify. Scan the QR code from a phone on the same network. Keep the Y2 awake. The setup link expires after ten minutes.</p>
+<p>Enter credentials only on the local page opened by the QR code. It uses HTTP, so avoid shared or public networks.</p>
+</article>
+<article class="way">
+<h3><span class="step">2</span> Install the playback engine</h3>
+<p>Open <a target="_blank" rel="noopener" href="https://developer.spotify.com/personal/documentation/soloist/reference/downloads-and-updates">Spotify Soloist downloads</a>. Choose <strong>ARMv7 / ARM32 Linux</strong>. Save <code>soloist_release_arm32.tar.gz</code> without extracting it.</p>
+<p>Return to the local wizard and choose the archive. The Y2 checks both the download and executable before installation. If Soloist is already installed, skip ahead. To replace it later, use Manage Soloist.</p>
+</article>
+<article class="way">
+<h3><span class="step">3</span> Turn on Spotify Connect</h3>
+<p>Sign in to the <a href="https://developer.spotify.com/dashboard/soloist" target="_blank" rel="noopener">Soloist dashboard</a>. Generate your personal API key and paste it into the Y2 wizard.</p>
+<p>For playback from your phone, choose <strong>Use Spotify Connect only</strong>. Play a track in Spotify and select Y2Reborn from the device picker. You’re done.</p>
+</article>
+<article class="way">
+<h3><span class="step">4</span> Optional · Browse on the wheel</h3>
+<p>Choose <strong>Add library browsing</strong> in the wizard. Create a personal app in the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify Developer Dashboard</a>. Choose Web API and register this exact redirect URI including the final slash.</p>
+<p><code id="uri">https://jpe230.github.io/Y2Reborn/callback/</code></p>
+<p><button class="button small" id="copy">Copy redirect URI</button><output></output></p>
+<p>Save the app, copy the Client ID to the player’s page and choose Continue with Spotify. Leave the client secret alone. Approve in the same browser tab and allow local network access if asked. Select Y2Reborn in Spotify, then open Home → Spotify on your player.</p>
+</article>
+<details><summary>Use your own return page</summary><p>Publish the <a href="https://github.com/Jpe230/Y2Reborn/tree/spotify-preview/site/callback">callback files</a> on a trusted HTTPS host. Register the directory URL ending in a slash. Enter the same address under Use your own HTTPS callback. You can restore the shared default at any time.</p></details>
+<details><summary>Sign in manually</summary><p>Register <code>http://127.0.0.1:8989/login</code> in your app. Expand Manual sign-in in the wizard, open Spotify in a new tab and approve. Even if the browser cannot load the final page, copy the full address and paste it into the original wizard. Never send it to anyone else.</p></details>
+<details open><summary>Where are my credentials stored?</summary><p>This website stores no API keys or Spotify tokens. The Y2 stores credentials locally. The shared callback receives a short-lived OAuth code and state in its URL, which the hosting provider may log. Your browser temporarily keeps the player return address and pairing state in this tab. The Y2 exchanges the code using PKCE.</p><p>Signing out of the library retains the Soloist key. Revoke access and clear private player data before giving it away.</p></details>
+</section></main>
+<script>
+document.querySelector('#copy').onclick=async()=>{
+ const uri=document.querySelector('#uri')
+ const status=document.querySelector('output')
+ try{await navigator.clipboard.writeText(uri.textContent);status.textContent='Copied'}
+ catch{window.getSelection().selectAllChildren(uri);status.textContent='Select Copy'}
+}
+</script>
+</html>
