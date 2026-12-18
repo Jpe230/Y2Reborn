@@ -410,7 +410,10 @@ impl AppModel {
     /// that will have played by then. Nothing follows a station, and
     /// Repeat One repeats the song playing.
     pub fn upcoming(&self, n: usize) -> (Vec<Track>, Vec<QueueEntryId>) {
-        if self.settings.repeat == RepeatMode::Track || self.current().is_some_and(Track::is_radio)
+        if self.settings.repeat == RepeatMode::Track
+            || self
+                .current()
+                .is_some_and(|t| t.is_radio() || t.is_spotify())
         {
             return (vec![], vec![]);
         }
@@ -425,6 +428,10 @@ impl AppModel {
                     .take(n - indices.len()),
             );
         }
+        let indices: Vec<usize> = indices
+            .into_iter()
+            .take_while(|&i| !self.queue[i].is_radio() && !self.queue[i].is_spotify())
+            .collect();
         (
             indices.iter().map(|&i| self.queue[i].clone()).collect(),
             indices.iter().map(|&i| self.queue_entry_ids[i]).collect(),
@@ -442,6 +449,14 @@ impl AppModel {
                 .collect(),
             None => self.queue_entry_ids.clone(),
         };
+    }
+
+    /// Shuffle a newly replaced queue before any song has started.
+    pub fn shuffle_new_queue(&mut self, seed: u64) {
+        let mut order: Vec<_> = (0..self.queue.len()).collect();
+        shuffle_from(&mut order, 0, seed);
+        self.permute(&order);
+        self.queue_position = 0;
     }
 
     /// Shuffle the source's songs still to come (Shuffle turned on).
@@ -584,7 +599,10 @@ impl AppModel {
 
 /// A queue entry restored from a reference, not yet matched to the library.
 fn is_stub(track: &Track) -> bool {
-    track.size == 0 && !track.is_radio() && !track.path.as_os_str().is_empty()
+    track.size == 0
+        && !track.is_radio()
+        && !track.is_spotify()
+        && !track.path.as_os_str().is_empty()
 }
 
 /// The queue as the session stores it: library songs by reference (source
@@ -669,6 +687,21 @@ mod tests {
         m.replace_queue((1..=n).map(song).collect(), 0).unwrap();
         m.set_source("Album", None);
         m
+    }
+    #[test]
+    fn new_shuffle_includes_first_and_preserves_entries() {
+        let mut firsts = std::collections::HashSet::new();
+        for seed in 1..32 {
+            let mut model = album(5);
+            let mut entries = model.queue_entry_ids.clone();
+            model.shuffle_new_queue(seed);
+            assert_eq!(model.queue_position, 0);
+            firsts.insert(model.queue_entry_ids[0]);
+            entries.sort_by_key(|id| id.0);
+            model.queue_entry_ids.sort_by_key(|id| id.0);
+            assert_eq!(entries, model.queue_entry_ids);
+        }
+        assert!(firsts.len() > 1);
     }
     fn titles(m: &AppModel) -> Vec<String> {
         m.queue.iter().map(|t| t.title.clone()).collect()
@@ -1064,5 +1097,53 @@ mod tests {
             "position_ms":0,"output":{"kind":"wired"},"settings":serde_json::to_value(&m.settings).unwrap()});
         let old: AppModel = serde_json::from_value(old).unwrap();
         assert_eq!(old.queue[0].title, "s1");
+    }
+
+    #[test]
+    fn mixed_local_and_spotify_queue_stops_local_gapless_before_spotify() {
+        let mut m = AppModel::default();
+        let sp1 = Track::from_spotify(&crate::SpotifyTrack {
+            uri: "spotify:track:sp1".into(),
+            title: "Stream 1".into(),
+            artist: "Artist A".into(),
+            duration_ms: 180_000,
+            ..Default::default()
+        });
+        let sp2 = Track::from_spotify(&crate::SpotifyTrack {
+            uri: "spotify:track:sp2".into(),
+            title: "Stream 2".into(),
+            artist: "Artist B".into(),
+            duration_ms: 210_000,
+            ..Default::default()
+        });
+        m.replace_queue(vec![song(1), sp1, sp2, song(4)], 0)
+            .unwrap();
+
+        // While playing Local track 1, upcoming() stops before Spotify track 2.
+        let (up, _) = m.upcoming(8);
+        assert!(up.is_empty());
+
+        // Stepping advances cleanly: Local -> Spotify -> Spotify -> Local.
+        assert!(m.step(1));
+        assert!(m.current().unwrap().is_spotify());
+        assert_eq!(m.current().unwrap().title, "Stream 1");
+        assert!(m.upcoming(8).0.is_empty());
+
+        assert!(m.step(1));
+        assert!(m.current().unwrap().is_spotify());
+        assert_eq!(m.current().unwrap().title, "Stream 2");
+
+        assert!(m.step(1));
+        assert!(!m.current().unwrap().is_spotify());
+        assert_eq!(m.current().unwrap().id, 4);
+
+        // Session persistence keeps Spotify tracks whole across rehydration.
+        let bytes = serde_json::to_vec(&m).unwrap();
+        let mut back: AppModel = serde_json::from_slice(&bytes).unwrap();
+        back.library.tracks = vec![song(1), song(4)];
+        back.rehydrate_queue();
+        assert_eq!(back.queue.len(), 4);
+        assert!(back.queue[1].is_spotify());
+        assert_eq!(back.queue[1].title, "Stream 1");
     }
 }

@@ -269,6 +269,10 @@ pub(crate) fn run() -> Result<(), String> {
         root.join("diagnostics"),
     )
     .map_err(|e| e.to_string())?;
+    let mut spotify_ctrl = spotify::SpotifyController::new(&root, log.clone());
+    if model.settings.spotify_enabled {
+        spotify_ctrl.set_enabled(true);
+    }
     let background = background::Gate::new(&model.settings.music_directory, &model.sources);
     let mut rt = Runtime {
         queued_platform: None,
@@ -284,6 +288,7 @@ pub(crate) fn run() -> Result<(), String> {
         headphones: None,
         click_spec: None,
         jack_pending: None,
+        jack_resume: None,
         lost_peer: None,
         bluetooth_off_by_user: false,
         playback_hints: reborn_platform::workload::Hints::default(),
@@ -306,6 +311,7 @@ pub(crate) fn run() -> Result<(), String> {
             Some(artwork::Worker::spawn().map_err(|e| e.to_string())?)
         },
         playback,
+        spotify: spotify_ctrl,
         log: log.clone(),
         db,
         scanner,
@@ -854,6 +860,7 @@ impl MainLoop {
         self.ui_and_jack(rt);
         self.input(rt);
         self.playback_events(rt);
+        rt.poll_spotify();
         self.scan_results(rt);
         self.query_results(rt);
         self.wifi_and_replies(rt);
@@ -893,7 +900,10 @@ impl MainLoop {
                 if self.performance.enabled() {
                     self.performance.record("artwork", json!({"decode_ms":reply.decode_ms,"cache_hit":reply.cache_hit,"pixels":reply.rgba.as_ref().map(Vec::len)}));
                 }
-                if reply.full && rt.radio_art == Some(reply.thumb) {
+                if reply.full
+                    && rt.radio_art == Some(reply.thumb)
+                    && rt.radio_art_pending == Some(reply.thumb)
+                {
                     // The station's logo as Now Playing's picture and colour.
                     if reply.rgba.is_some() {
                         rt.radio_art_pending = None;
@@ -953,6 +963,7 @@ impl MainLoop {
                     _ => {}
                 }
             }
+            let frame = rt.ui.take_artwork_frame();
             let wanted = rt.ui.take_wanted_thumbs();
             if !rt.model.screen_off && !rt.sleep_prepared && rt.graphics.is_some() {
                 let tracks = &rt.model.library.tracks;
@@ -974,6 +985,7 @@ impl MainLoop {
                 if rt.radio_logos.as_mut().is_some_and(|f| f.finished() > 0) {
                     rt.dirty.mark_render();
                 }
+                let mut visible = Vec::new();
                 for (key, url) in rt.ui.take_wanted_logos() {
                     if rt.graphics.as_ref().is_some_and(|g| g.thumb_resident(key))
                         || rt.radio_logos.as_ref().is_some_and(|f| f.is_settled(key))
@@ -987,24 +999,50 @@ impl MainLoop {
                             art: artwork::Art::Logo(file),
                             cache: cache.clone(),
                         });
-                    } else if rt.ui.radio.online {
-                        if let Some(fetcher) = &mut rt.radio_logos {
-                            fetcher.want(key, &url);
-                        }
+                    } else if rt.ui.radio.online
+                        || matches!(
+                            rt.model.screen,
+                            Screen::SpotifyAlbums
+                                | Screen::SpotifyArtists
+                                | Screen::SpotifyTracks
+                                | Screen::SpotifyPlaylists
+                                | Screen::SpotifySearch
+                        )
+                    {
+                        visible.push((key, url));
                     }
                 }
-                if !jobs.is_empty() {
+                if frame {
+                    let loading = jobs.iter().any(|j| worker.needs_thumbnail(j.thumb))
+                        || (rt.radio_logos.is_some() && !visible.is_empty());
+                    if rt.ui.artwork_loading != loading {
+                        rt.ui.artwork_loading = loading;
+                        rt.dirty.mark_render();
+                    }
                     worker.want(jobs);
+                    if let Some(fetcher) = &mut rt.radio_logos {
+                        fetcher.replace_visible(visible);
+                    }
                 }
-                // The playing station's logo becomes Now Playing's picture.
-                if !rt.art {
-                    if let Some((key, url)) = rt
-                        .ui
+                if let Some(fetcher) = &mut rt.radio_logos {
+                    fetcher.dispatch();
+                }
+                // The playing station's logo or Spotify cover becomes Now Playing's picture.
+                let is_spotify_now = rt.model.current().is_some_and(Track::is_spotify);
+                let remote_art = if is_spotify_now {
+                    rt.model
+                        .current()
+                        .and_then(Track::spotify_cover_url)
+                        .map(|u| (reborn_core::logo_key(u), u.to_owned()))
+                } else {
+                    rt.ui
                         .radio
                         .now
                         .as_ref()
                         .and_then(|s| Some((s.logo_key()?, s.favicon.clone())))
-                    {
+                };
+                if let Some((key, url)) = remote_art {
+                    if !rt.art || rt.radio_art != Some(key) {
                         let file = reborn_platform::radio::logo_file(&cache, key);
                         if file.exists() {
                             if rt.radio_art_pending != Some(key) {
@@ -1016,7 +1054,7 @@ impl MainLoop {
                                     cache: cache.clone(),
                                 });
                             }
-                        } else if rt.ui.radio.online {
+                        } else if is_spotify_now || rt.ui.radio.online {
                             if let Some(fetcher) = &mut rt.radio_logos {
                                 fetcher.want(key, &url);
                             }
@@ -1029,7 +1067,20 @@ impl MainLoop {
                     worker.want_cover(job);
                 }
                 if let Some((key, index)) = rt.ui.take_cover_request() {
-                    if let Some(track) = tracks.get(index) {
+                    if rt.model.screen == Screen::SpotifyAlbums {
+                        // Remote covers reuse the downloaded source. Leave the single
+                        // full-size slot to Now Playing until its upload completes.
+                        if rt.radio_art_pending.is_none() {
+                            let file = reborn_platform::radio::logo_file(&cache, key);
+                            if file.exists() {
+                                worker.want_cover(artwork::Job {
+                                    thumb: key,
+                                    art: artwork::Art::Logo(file),
+                                    cache: cache.clone(),
+                                });
+                            }
+                        }
+                    } else if let Some(track) = tracks.get(index) {
                         worker.want_cover(track_art::job(&rt.model, track, key, cache.clone()));
                     }
                 }
@@ -1236,7 +1287,7 @@ impl MainLoop {
         // #28: a computer connecting ticks with its message (it lights the
         // screen); never in the dark.
         if rt.ui.take_connect_tick() && !rt.model.screen_off {
-            haptic_tick(&mut self.motor, rt.model.settings.haptics, &self.log);
+            haptic_tick(&mut self.motor, rt.model.settings.haptics, false, &self.log);
         }
         // A glide continues after the last wheel detent; keep the short
         // interactive CPU lease alive until it rests. The playing wave keeps
@@ -1350,22 +1401,23 @@ impl MainLoop {
                         self.performance.record("state", json!({"action":action,"screen":rt.model.screen,"focus":rt.model.navigation.focus,"action_ms":action_started.elapsed().as_secs_f64()*1000.,"playback":rt.model.playback,"volume":rt.model.settings.volume}));
                     }
                 }
-                // #28: as stock, one tick per button press on a lit screen
-                // (not the press that wakes it), none for wheel steps; a held
-                // Previous/Next ticks on its seek steps, at most every
-                // SEEK_TICK_GAP (steps come every 90 ms: one 60 ms tick each
-                // would be a buzz, as the rejected wheel ticks were). The
-                // setting is read after the action, so choosing a strength
-                // ticks at it.
+                // Wheel feedback uses shorter pulses and shares the motor cooldown.
+                let wheel = lit
+                    && !actions.is_empty()
+                    && matches!(
+                        event.input,
+                        reborn_core::NormalizedInput::WheelClockwise(_)
+                            | reborn_core::NormalizedInput::WheelCounterClockwise(_)
+                    );
                 let seeked = rt.seek_run != seek_run
                     && self
                         .seek_ticked
                         .is_none_or(|at| at.elapsed() >= SEEK_TICK_GAP);
-                if input_ticks(lit, event.input, &actions, seeked) {
+                if wheel || input_ticks(lit, event.input, &actions, seeked) {
                     if seeked {
                         self.seek_ticked = Some(Instant::now());
                     }
-                    haptic_tick(&mut self.motor, rt.model.settings.haptics, &self.log);
+                    haptic_tick(&mut self.motor, rt.model.settings.haptics, wheel, &self.log);
                 }
                 let playing = matches!(
                     rt.model.playback,
@@ -1427,7 +1479,9 @@ impl MainLoop {
                         // A pending seek's target is the position: a late
                         // report of the held stream would undo it (Previous
                         // after 3 s kept playing on, 8.30 device test).
-                        if rt.seek_until.is_some() {
+                        if rt.seek_until.is_some()
+                            || rt.model.current().is_some_and(Track::is_spotify)
+                        {
                             continue;
                         }
                         if generation == rt.model.generation && ms != rt.model.position_ms {
@@ -1776,7 +1830,13 @@ impl MainLoop {
                     rt.ui
                         .flash("Bluetooth audio transport changed; playback stopped");
                     rt.dirty.mark_render();
-                } else if let Err(error) = rt.with_model_action(|runtime| runtime.load()) {
+                } else if let Err(error) = rt.with_model_action(|runtime| {
+                    if runtime.model.current().is_some_and(Track::is_spotify) {
+                        runtime.open_spotify_sink()
+                    } else {
+                        runtime.load()
+                    }
+                }) {
                     rt.ui
                         .flash(format!("Bluetooth audio transport changed: {error}"));
                     rt.dirty.mark_render();
@@ -2267,12 +2327,21 @@ impl MainLoop {
                 self.render_time.elapsed(),
             )
         };
-        let interval = if rt.sleep_fade_near() {
+        // Spotify PCM is forwarded here, even when the display is asleep.
+        let feeding = rt.model.current().is_some_and(Track::is_spotify)
+            && matches!(
+                rt.model.playback,
+                PlaybackState::Playing | PlaybackState::Buffering
+            );
+        let interval = if feeding {
+            interval.min(Duration::from_millis(15))
+        } else if rt.sleep_fade_near() {
             interval.min(Duration::from_millis(50))
         } else {
             interval
         };
-        let quiet = !prewarming
+        let quiet = !feeding
+            && !prewarming
             && self.monitor.is_none()
             && self.inputs.as_ref().is_some_and(|input| !input.held())
             && rt.dark_and_quiet();

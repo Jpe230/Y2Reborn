@@ -82,6 +82,9 @@ fn native_screen(
         Screen::NowPlaying if m.current().is_some() => {
             views_playing::now_playing(c, ui, m, tracks, has_art, interactive)
         }
+        Screen::SpotifyAlbums if crate::cover_flow(m) && !ui.spotify_albums.is_empty() => {
+            crate::views_coverflow::albums(c, ui, m, tracks, interactive)
+        }
         Screen::Home => views_library::home(c, ui, m, tracks, has_art, interactive),
         Screen::Music => views_library::music(c, ui, m, tracks, interactive),
         Screen::Albums
@@ -114,6 +117,7 @@ fn native_screen(
         | Screen::SettingsDisplay
         | Screen::Customize
         | Screen::Storage
+        | Screen::SpotifySettings
         | Screen::LastFm
         | Screen::ErrorReports
         | Screen::Update => views_settings::screen(c, ui, m, tracks, interactive),
@@ -148,7 +152,13 @@ fn layout_keys(m: &AppModel, page: Option<&Page>, empty: bool) -> &'static [&'st
         Screen::NowPlaying if m.current().is_some() => &["now_playing"],
         Screen::Home => &["home", "list"],
         // Customize > Cover Flow: albums and audiobooks alike (8.36).
-        Screen::Albums | Screen::Audiobooks if crate::cover_flow(m) && !empty => &["cover_flow"],
+        Screen::Albums | Screen::Audiobooks | Screen::SpotifyAlbums
+            if crate::cover_flow(m)
+                && !empty
+                && (m.screen != Screen::SpotifyAlbums || page.is_none()) =>
+        {
+            &["cover_flow"]
+        }
         Screen::Albums => &["albums", "list"],
         Screen::Artists => &["artists", "list"],
         Screen::Genres => &["genres", "list"],
@@ -176,6 +186,13 @@ fn layout_keys(m: &AppModel, page: Option<&Page>, empty: bool) -> &'static [&'st
         Screen::PcTransfer => keys!("computer"),
         Screen::SettingsAudio => keys!("sound"),
         Screen::LastFm => keys!("lastfm"),
+        Screen::Spotify => keys!("spotify"),
+        Screen::SpotifyTracks => keys!("spotify_tracks"),
+        Screen::SpotifyAlbums => keys!("spotify_albums"),
+        Screen::SpotifyArtists => keys!("spotify_artists"),
+        Screen::SpotifyPlaylists => keys!("spotify_playlists"),
+        Screen::SpotifySearch => keys!("spotify_search"),
+        Screen::SpotifySettings => keys!("spotify_settings"),
         Screen::SettingsPlayback => keys!("playback"),
         Screen::Crossfade => keys!("crossfade"),
         Screen::Balance => keys!("balance"),
@@ -213,6 +230,8 @@ fn layout_keys(m: &AppModel, page: Option<&Page>, empty: bool) -> &'static [&'st
 fn skin_page(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Option<Page> {
     match m.screen {
         Screen::NowPlaying if m.current().is_some() => None,
+        Screen::SpotifyAlbums if crate::cover_flow(m) && !ui.spotify_albums.is_empty() => None,
+        Screen::SpotifyTracks if !ui.spotify_tracks.is_empty() => None,
         Screen::Home
         | Screen::Albums
         | Screen::Artists
@@ -257,7 +276,9 @@ pub(crate) fn skin_layout<'s>(
 ) -> Option<(&'static str, &'s [skin::Node], Option<Page>)> {
     // The Last.fm sign-in code is Reborn's own drawing in every skin: a
     // generic page layout would show its text without the code.
-    if m.screen == Screen::LastFm && ui.lastfm.approval.is_some() {
+    if (m.screen == Screen::LastFm && ui.lastfm.approval.is_some())
+        || (m.screen == Screen::SpotifySettings && ui.spotify_status.setup_url.is_some())
+    {
         return None;
     }
     // So is Wi-Fi Share's address with its code, and the drawing of the player's buttons.
@@ -839,6 +860,15 @@ fn title_for(m: &AppModel, screen: Screen, filter: &str) -> String {
         Screen::PcTransfer => "Computer".into(),
         Screen::SettingsAudio => "Sound".into(),
         Screen::LastFm => "Last.fm".into(),
+        Screen::Spotify => "Spotify".into(),
+        Screen::SpotifyTracks if !filter.is_empty() => filter.to_owned(),
+        Screen::SpotifyTracks => "Spotify Tracks".into(),
+        Screen::SpotifyAlbums => "Saved Albums".into(),
+        Screen::SpotifyArtists => "Artists".into(),
+        Screen::SpotifyPlaylists => "Playlists".into(),
+        Screen::SpotifySearch if !filter.is_empty() => format!("Spotify {filter}"),
+        Screen::SpotifySearch => "Spotify Search".into(),
+        Screen::SpotifySettings => "Spotify".into(),
         // Each output has its own (#222): the title says whose this is.
         Screen::Equalizer => m.settings.eq_output.as_ref().map_or_else(
             || "Equalizer".into(),

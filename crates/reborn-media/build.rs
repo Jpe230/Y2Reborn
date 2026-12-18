@@ -88,8 +88,11 @@ fn main() {
         status.success(),
         "FFmpeg media membrane link failed with {status}"
     );
-    println!(
-        "cargo:rustc-env=REBORN_MEDIA_BUILD_LIB={}",
-        output.display()
-    );
+    // Only host tests and previews can load this build-machine path.
+    if env::var_os("HOST") == env::var_os("TARGET") {
+        println!(
+            "cargo:rustc-env=REBORN_MEDIA_BUILD_LIB={}",
+            output.display()
+        );
+    }
 }

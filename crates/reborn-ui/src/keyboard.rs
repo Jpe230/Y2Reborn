@@ -35,6 +35,7 @@ pub enum Purpose {
     /// Other Network: the name of a network that is not broadcast (Y2Reborn #61).
     WifiName,
     RadioSearch,
+    SpotifySearch,
     LibrarySearch,
     /// A new playlist's name, or a playlist's new name.
     PlaylistNew,
@@ -55,7 +56,7 @@ impl Purpose {
             Self::WifiPassword { .. } => 63,
             // An SSID: up to 32 bytes.
             Self::WifiName => 32,
-            Self::RadioSearch | Self::LibrarySearch => 40,
+            Self::RadioSearch | Self::SpotifySearch | Self::LibrarySearch => 40,
             Self::PlaylistNew | Self::PlaylistRename => 60,
             Self::LastFmUser => 32,
             Self::LastFmPassword { .. } => 64,
@@ -80,7 +81,7 @@ impl Purpose {
         match self {
             Self::WifiPassword { .. } => "Join",
             Self::WifiName => "Next",
-            Self::RadioSearch | Self::LibrarySearch => "Search",
+            Self::RadioSearch | Self::SpotifySearch | Self::LibrarySearch => "Search",
             Self::PlaylistNew => "Create",
             Self::PlaylistRename => "Rename",
             Self::LastFmUser => "Next",
@@ -94,6 +95,7 @@ impl Purpose {
             Self::WifiPassword { .. } => "Wi-Fi Password".into(),
             Self::WifiName => "Other Network".into(),
             Self::RadioSearch => "Radio Search".into(),
+            Self::SpotifySearch => "Spotify Search".into(),
             Self::LibrarySearch => "Search".into(),
             Self::PlaylistNew => "New Playlist".into(),
             Self::PlaylistRename => "Rename Playlist".into(),
@@ -113,6 +115,7 @@ impl Purpose {
             }
             Self::WifiName => "Network name".into(),
             Self::RadioSearch => "Station name".into(),
+            Self::SpotifySearch => "Song, album, artist or playlist".into(),
             Self::LibrarySearch => "Artist, album or song".into(),
             Self::PlaylistNew | Self::PlaylistRename => "Playlist name".into(),
             Self::LastFmUser => "Username".into(),

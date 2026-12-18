@@ -290,6 +290,56 @@ impl Ui {
             };
         }
         let queue_target = self.queue_target(m, Some(&source_key));
+        if matches!(
+            menu_key,
+            "go_album" | "go_artist" | "play_next" | "add_queue"
+        ) {
+            let artist = menu_key == "go_artist";
+            let listed = source_key
+                .strip_prefix("sp:play:")
+                .and_then(|s| s.parse::<usize>().ok())
+                .and_then(|i| self.spotify_tracks.get(i))
+                .or_else(|| {
+                    source_key
+                        .strip_prefix("sp:splay:")
+                        .and_then(|s| s.parse::<usize>().ok())
+                        .and_then(|i| self.spotify_search.tracks.get(i))
+                });
+            if matches!(menu_key, "play_next" | "add_queue") {
+                if let Some(t) = listed.cloned() {
+                    Self::close_modal(m);
+                    return Effect::Spotify(Box::new(reborn_core::SpotifyRequest::QueueTracks {
+                        tracks: vec![t],
+                        next: menu_key == "play_next",
+                    }));
+                }
+            } else {
+                let queued = if m.screen == Screen::NowPlaying {
+                    m.current()
+                } else {
+                    queue_target.and_then(|i| m.queue.get(i))
+                };
+                let item = listed.map(reborn_core::Track::from_spotify);
+                if let Some(song) = item.as_ref().or(queued).filter(|t| t.is_spotify()) {
+                    let title = if artist {
+                        song.artist.clone()
+                    } else {
+                        song.album.clone()
+                    };
+                    let uri = song.spotify_uri().unwrap_or_default().to_owned();
+                    Self::close_modal(m);
+                    self.spotify_tracks.clear();
+                    self.spotify_loading = true;
+                    self.spotify_more = false;
+                    self.spotify_tracks_title = title.clone();
+                    Self::go(m, Screen::SpotifyTracks, &title);
+                    return Effect::Spotify(Box::new(reborn_core::SpotifyRequest::Related {
+                        uri,
+                        artist,
+                    }));
+                }
+            }
+        }
         let track_index = if m.screen == Screen::NowPlaying {
             self.current_index(m, tracks)
         } else {
@@ -581,6 +631,17 @@ impl Ui {
                         let password = std::mem::take(&mut k.text);
                         self.keyboard = None;
                         Effect::LastFm(reborn_core::LastFmRequest::Login { username, password })
+                    }
+                    Purpose::SpotifySearch => {
+                        if text.chars().count() < 2 {
+                            self.flash("Type at least two letters");
+                            return Effect::None;
+                        }
+                        self.keyboard = None;
+                        self.spotify_loading = true;
+                        let title = format!("“{text}”");
+                        Self::go(m, Screen::SpotifySearch, &title);
+                        Effect::Spotify(Box::new(reborn_core::SpotifyRequest::Search(text)))
                     }
                     Purpose::RadioSearch => {
                         if text.chars().count() < 2 {

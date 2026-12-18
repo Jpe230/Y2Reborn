@@ -11,6 +11,8 @@ pub(super) struct SinkWorker {
     pub(super) et: SyncSender<PlaybackEvent>,
     pub(super) se: Arc<AtomicU64>,
     pub(super) ab: Arc<AtomicU64>,
+    pub(super) audible_us: Arc<AtomicU64>,
+    pub(super) written_frames: u64,
     pub(super) sink_tempo: Arc<AtomicU64>,
     pub(super) sink_volume: Arc<AtomicU8>,
     pub(super) sink_balance: Arc<AtomicI8>,
@@ -133,6 +135,8 @@ impl SinkWorker {
                     st.held = false;
                     st.forget_clicks();
                     self.sink_click.store(false, Ordering::Relaxed);
+                    self.written_frames = 0;
+                    self.audible_us.store(0, Ordering::Relaxed);
                     st.generation = g;
                     st.correlation = id;
                     // An unfinished fade carries over (Next, a seek or another
@@ -460,12 +464,19 @@ impl SinkWorker {
                 Ok(n) => {
                     st.gain.advance(n);
                     if n > 0 {
+                        self.written_frames += n as u64;
+                        let delay = s.delay();
+                        let heard = self.written_frames.saturating_sub(delay);
+                        self.audible_us.fetch_max(
+                            heard.saturating_mul(1_000_000) / u64::from(block.rate.max(1)),
+                            Ordering::Relaxed,
+                        );
                         let written = *offset + n * frame_bytes;
                         self.meter.measure(
                             &block.data[*offset..written.min(block.data.len())],
                             block.format,
                             block.rate,
-                            s.delay(),
+                            delay,
                         );
                         *offset += n * block.format.bytes_per_frame();
                         st.last_progress = Instant::now();
@@ -496,7 +507,7 @@ impl SinkWorker {
                         let ms = heard_ms(
                             block.position_ms,
                             *offset as u64 / frame_bytes,
-                            s.delay(),
+                            delay,
                             self.sink_tempo.load(Ordering::Acquire),
                             block.rate,
                         );

@@ -239,6 +239,10 @@ pub struct Playback {
     /// queue (up to one block) never delays a stop, a track change or a seek.
     decoder: thread::Thread,
     sink: SyncSender<SinkCommand>,
+    pcm_tx: SyncSender<Stream>,
+    buffered: Arc<AtomicU64>,
+    audible_us: Arc<AtomicU64>,
+    external_format: PcmFormat,
     pub events: Receiver<PlaybackEvent>,
     #[cfg(test)]
     event_sender: SyncSender<PlaybackEvent>,
@@ -309,6 +313,7 @@ impl Playback {
         let (dt, dr) = sync_channel::<DecodeCommand>(4);
         let (st, sr) = sync_channel::<SinkCommand>(8);
         let (pt, pr) = sync_channel::<Stream>(8);
+        let pcm_tx = pt.clone();
         let (et, er) = sync_channel(64);
         #[cfg(test)]
         let event_sender = et.clone();
@@ -369,7 +374,10 @@ impl Playback {
             .map_err(|e| e.to_string())?
             .thread()
             .clone();
+        let audible_us = Arc::new(AtomicU64::new(0));
         let output_worker = SinkWorker {
+            audible_us: audible_us.clone(),
+            written_frames: 0,
             al,
             sr,
             pr,
@@ -394,6 +402,10 @@ impl Playback {
             decode: dt,
             decoder,
             sink: st,
+            pcm_tx,
+            buffered,
+            audible_us,
+            external_format: PcmFormat::S16LE,
             events: er,
             #[cfg(test)]
             event_sender,
@@ -543,6 +555,104 @@ impl Playback {
             deadline,
         });
         Ok(())
+    }
+    /// Open the shared audio sink for an external PCM producer (such as Spotify/Soloist)
+    /// without starting the local FFmpeg decoder. Ensures single ALSA ownership.
+    pub(crate) fn open_external_sink(
+        &mut self,
+        spec: SinkSpec,
+        generation: u64,
+        volume: u8,
+        id: u64,
+    ) -> Result<(), String> {
+        if self.pending_start.is_some() {
+            return Err("audio sink open is already pending".into());
+        }
+        if !self.sink_released {
+            return Err("audio sink release acknowledgement required before open".into());
+        }
+        self.epoch.store(generation, Ordering::Release);
+        let _ = self.decode.try_send(DecodeCommand::Stop);
+        self.wake_decoder();
+        self.hold.store(false, Ordering::Release);
+        self.set_volume(volume);
+        self.external_format = spec.format;
+        let (reply, opened) = sync_channel(1);
+        self.sink
+            .try_send(SinkCommand::Open {
+                generation,
+                spec,
+                id,
+                fade_in: false,
+                reply,
+            })
+            .map_err(|_| "audio worker busy or unavailable".to_owned())?;
+        self.sink_released = false;
+        opened
+            .recv_timeout(Duration::from_secs(3))
+            .map_err(|_| "external audio sink open timed out".to_owned())?
+    }
+    /// Push interleaved S16LE stereo PCM from an external producer into `SinkWorker`.
+    pub(crate) fn push_external_pcm(
+        &self,
+        generation: u64,
+        s16le: &[u8],
+        rate: u32,
+        position_ms: u64,
+    ) -> bool {
+        let frames = (s16le.len() / 4) as u64;
+        if frames == 0 {
+            return true;
+        }
+        let data = match self.external_format {
+            PcmFormat::S16LE => s16le.to_vec(),
+            PcmFormat::S32LE => {
+                let mut out = Vec::with_capacity(s16le.len() * 2);
+                for chunk in s16le.as_chunks::<2>().0 {
+                    let s = i16::from_le_bytes([chunk[0], chunk[1]]);
+                    out.extend_from_slice(&(i32::from(s) << 16).to_le_bytes());
+                }
+                out
+            }
+            PcmFormat::S24LE => {
+                let mut out = Vec::with_capacity(s16le.len() * 2);
+                for chunk in s16le.as_chunks::<2>().0 {
+                    let s = i16::from_le_bytes([chunk[0], chunk[1]]);
+                    out.extend_from_slice(&(i32::from(s) << 8).to_le_bytes());
+                }
+                out
+            }
+        };
+        let block = Pcm {
+            data,
+            position_ms,
+            packets: 1,
+            frames,
+            rate: rate.max(44_100),
+            format: self.external_format,
+        };
+        self.buffered.fetch_add(frames, Ordering::Relaxed);
+        if self
+            .pcm_tx
+            .try_send(Stream::Pcm { generation, block })
+            .is_ok()
+        {
+            return true;
+        }
+        let _ = self
+            .buffered
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
+                Some(v.saturating_sub(frames))
+            });
+        false
+    }
+    pub(crate) fn audible_us(&self) -> u64 {
+        self.audible_us.load(Ordering::Relaxed)
+    }
+    /// Duration of PCM waiting in the sink channel, counted in frames.
+    pub(crate) fn buffered_delay_ms(&self) -> u64 {
+        let frames = self.buffered.load(Ordering::Relaxed);
+        (frames * 1000) / 44_100
     }
     /// Pause in place (true) or continue (false) the playback that runs.
     pub fn hold(&self, on: bool) {

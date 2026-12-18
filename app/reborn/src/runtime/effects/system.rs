@@ -69,6 +69,14 @@ impl Runtime {
         }
         let mut dac_hold = None;
         if !self.headless {
+            let streaming = self.model.current().is_some_and(Track::is_spotify)
+                && matches!(
+                    self.model.playback,
+                    PlaybackState::Playing | PlaybackState::Buffering
+                );
+            if streaming {
+                self.spotify.feed_before_display(&self.playback);
+            }
             self.graphics_recovery.wake();
             if self.graphics.is_none() {
                 self.recreate_graphics()?;
@@ -76,11 +84,17 @@ impl Runtime {
             if let Some(graphics) = self.graphics.as_mut() {
                 graphics.sleep(false)?;
             }
+            if streaming {
+                self.spotify.feed_before_display(&self.playback);
+            }
             if let Err(error) = power::blank(false) {
                 if let Some(graphics) = self.graphics.as_mut() {
                     let _ = graphics.sleep(true);
                 }
                 return Err(error);
+            }
+            if streaming {
+                self.spotify.feed_before_display(&self.playback);
             }
             dac_hold = hold_dac(&self.log, true);
         }

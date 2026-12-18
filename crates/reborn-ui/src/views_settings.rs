@@ -44,6 +44,28 @@ pub fn screen(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interacti
             update(c, ui, m, &page, focus, interactive)
         }
         Screen::ErrorReports if pages::report_preparing(m).is_some() => report_progress(c, ui, m),
+        Screen::SpotifySettings if ui.spotify_status.setup_url.is_some() => {
+            let url = ui.spotify_status.setup_url.as_deref().unwrap_or_default();
+            let lines = [
+                ("Scan with your phone", Face::S15, color::TEXT),
+                ("on the same Wi-Fi.", Face::R13, color::MUTED),
+                ("", Face::R13, color::MUTED),
+                ("Approve access in Spotify.", Face::R13, color::MUTED),
+                ("This screen will update", Face::R13, color::MUTED),
+                ("automatically.", Face::R13, color::MUTED),
+                ("", Face::R13, color::MUTED),
+                ("Valid for 10 minutes", Face::R13, color::ACCENT),
+            ];
+            code_page(
+                c,
+                crate::qr::encode(url.as_bytes()),
+                208.,
+                "Sign in to Spotify",
+                &lines,
+                &page,
+                interactive,
+            );
+        }
         Screen::LastFm if ui.lastfm.approval.is_some() => {
             sign_in_code(c, ui, &page, focus, interactive)
         }
@@ -285,6 +307,28 @@ fn group(
         let face = if selected { Face::S15 } else { Face::R15 };
         let tint = if row.enabled { color::TEXT } else { color::DIM };
         let cy = y + h / 2.;
+        if let Some(url) = crate::spotify::cover(ui, &row.key) {
+            let key = reborn_core::logo_key(url);
+            if ui.thumb_resident(key) {
+                c.draw.push(reborn_graphics::Quad {
+                    tex: reborn_graphics::Tex::Thumb(key),
+                    ..reborn_graphics::Quad::rect(22., cy - 19., 38., 38., color::TEXT)
+                });
+            } else {
+                ui.want_logo(key, url);
+                components::initials_tile(c, &row.label, 22., cy - 19., 38.);
+            }
+            let detail = !row.secondary.is_empty();
+            let mid = if detail { cy - 8. } else { cy };
+            c.text_mid(72., mid, 354., &row.label, face, tint);
+            if detail {
+                c.text_mid(72., cy + 10., 354., &row.secondary, Face::R11, color::MUTED);
+            }
+            if matches!(row.kind, RowKind::Chevron) {
+                c.icon(Icon::Chevron, WIDTH - 36., cy, 16., color::DIM);
+            }
+            continue;
+        }
         match row.kind {
             RowKind::Toggle(on) => {
                 // A short note left of the switch ("Moving", "No books yet": Y2Reborn #195).
@@ -379,16 +423,29 @@ pub(crate) fn group_page(
         );
         y += 30.;
     }
-    if !page.rows.is_empty() {
+    let songs = m.screen == Screen::SpotifyTracks;
+    let count = if songs {
+        crate::spotify::track_count(ui)
+    } else {
+        page.rows.len()
+    };
+    if count > 0 {
         // As every list (8.37): the rows keep their place until the focus
         // reaches an edge, then glide one row (it moved on every step back).
         // They reach down to the hint under them, or the screen's edge.
         let bottom = HEIGHT - 6. - hint_height(page);
         let visible = (((bottom - y) / 50.).floor() as usize).max(1);
-        let start = ui.group_window(m, focus, visible, page.rows.len());
-        let end = (start + visible).min(page.rows.len());
+        let start = ui.group_window(m, focus, visible, count);
+        let end = (start + visible).min(count);
         let rows_at = c.draw.len();
-        group(c, ui, &page.rows[start..end], start, focus, interactive, y);
+        let window;
+        let rows = if songs {
+            window = ui.visible_rows(m, &[], start, end - start);
+            &window[..]
+        } else {
+            &page.rows[start..end]
+        };
+        group(c, ui, rows, start, focus, interactive, y);
         c.mark_moving(Moving::List {
             start: rows_at,
             end: c.draw.len(),
@@ -397,7 +454,6 @@ pub(crate) fn group_page(
             row_h: 50.,
             first: start,
         });
-        let count = page.rows.len();
         components::scroll_rail(
             c,
             y + 4.,

@@ -25,6 +25,7 @@ impl Runtime {
         }
     }
     pub(crate) fn load(&mut self) -> Result<(), String> {
+        self.jack_resume = None;
         if self.wait_for_lost_peer() {
             return Ok(());
         }
@@ -40,6 +41,10 @@ impl Runtime {
             ));
         self.reconfiguration_attempted = true;
         let track = self.model.current().cloned().ok_or("queue is empty")?;
+        if track.is_spotify() {
+            return self.load_spotify_track(track);
+        }
+        self.spotify.stop_for_local();
         let radio = track.is_radio();
         if !radio && !track.path.is_file() {
             return Err("track source unavailable".into());
@@ -195,6 +200,11 @@ impl Runtime {
         ) {
             self.playback.hold(true);
             self.seek_until = Some(Instant::now() + SEEK_SETTLE);
+        } else if self.model.current().is_some_and(Track::is_spotify)
+            && self.model.playback == PlaybackState::Paused
+        {
+            self.spotify
+                .seek(self.model.position_ms, self.playback.audible_us());
         } else if self.playback.is_held() {
             // A held pause would continue from the old place.
             self.release_hold();
@@ -215,6 +225,13 @@ impl Runtime {
             self.model.playback,
             PlaybackState::Playing | PlaybackState::Buffering
         ) {
+            return;
+        }
+        if self.model.current().is_some_and(Track::is_spotify) {
+            self.playback.hold(false);
+            self.spotify
+                .seek(self.model.position_ms, self.playback.audible_us());
+            self.dirty.mark_render();
             return;
         }
         let result = self.with_model_action(|runtime| {
@@ -299,6 +316,9 @@ impl Runtime {
                 self.model.settings.playback_heavy(),
                 false,
             ));
+        if self.model.current().is_some_and(Track::is_spotify) {
+            self.spotify.set_playing(true);
+        }
         self.playback.hold(false);
         self.held_since = None;
         self.model.playback = PlaybackState::Playing;
@@ -315,8 +335,18 @@ impl Runtime {
         true
     }
     pub(crate) fn pause(&mut self) {
+        self.jack_resume = None;
         self.paused_at = Some(Instant::now());
         self.playback_hints.clear();
+        if self.model.current().is_some_and(Track::is_spotify) {
+            self.seek_until = None;
+            self.playback.hold(true);
+            self.spotify.set_playing(false);
+            self.model.playback = PlaybackState::Paused;
+            self.dirty.mark_both();
+            self.checkpoint();
+            return;
+        }
         // A file paused while it plays holds in place: resume is instant. A
         // station (live), a start in progress or a pending seek release.
         // Bluetooth holds too, as a phone does: the stream stays started and
@@ -381,11 +411,38 @@ impl Runtime {
         self.checkpoint();
     }
     pub(crate) fn toggle(&mut self) -> Result<(), String> {
+        self.jack_resume = None;
         if matches!(
             self.model.playback,
             PlaybackState::Playing | PlaybackState::Buffering
         ) {
             self.pause();
+            Ok(())
+        } else if self.model.current().is_some_and(Track::is_spotify)
+            && self.model.playback == PlaybackState::Paused
+        {
+            if self.spotify.cued || !self.resume_in_place() {
+                // A route change may have released ALSA while Soloist kept the track.
+                if !self.spotify.cued
+                    && self.spotify.sync.backend_active
+                    && self.spotify.sync.current_track.is_some()
+                    && !self.awaits_lost_peer()
+                {
+                    self.open_spotify_sink()?;
+                    self.spotify.set_playing(true);
+                    self.model.playback = PlaybackState::Playing;
+                    self.dirty.mark_both();
+                    return Ok(());
+                }
+                if self.wait_for_lost_peer() {
+                    return Ok(());
+                }
+                let position = self.model.position_ms;
+                self.load()?;
+                if position > 0 {
+                    self.spotify.seek(position, self.playback.audible_us());
+                }
+            }
             Ok(())
         } else if let Some(back) = self.book_rewind() {
             // A book continues a little before where it was left.
@@ -630,25 +687,46 @@ impl Runtime {
             None,
             json!({"plugged":plugged,"playing":active,"speaker_active":self.model.speaker_active}),
         );
-        match jack_move(wired, active, plugged, before, self.model.speaker_active) {
-            JackMove::ToHeadphones => self.load()?,
-            JackMove::Pause => {
-                self.pause();
-                // #62: say why the music stopped, as a lost Bluetooth peer does.
-                self.ui.flash(HEADPHONES_LOST);
-            }
-            JackMove::Nothing if !active && self.model.playback != PlaybackState::Paused => {
-                self.model.speaker_active = self.speaker_route();
-            }
-            JackMove::Nothing => {}
-        }
-        // Speaker and headphones each have their own equalizer; a held pause on the other route
-        // opens anew anyway (`resume_in_place`).
+        let entry = self
+            .model
+            .current_entry_id()
+            .zip(self.model.current().map(|t| t.id));
+        let resume = plugged
+            && resume_on_replug(
+                self.jack_resume.take(),
+                entry,
+                wired,
+                self.model.playback == PlaybackState::Paused,
+            );
         self.follow_output_eq();
+        if plugged && wired && before == Some(false) {
+            self.cap_wired_volume();
+        }
+        if resume {
+            self.toggle()?;
+            self.ui.flash("Headphones connected. Playback resumed.");
+        } else {
+            match jack_move(wired, active, plugged, before, self.model.speaker_active) {
+                JackMove::ToHeadphones if self.model.current().is_some_and(Track::is_spotify) => {
+                    self.open_spotify_sink()?;
+                }
+                JackMove::ToHeadphones => self.load()?,
+                JackMove::Pause => {
+                    self.pause();
+                    self.jack_resume = entry;
+                    self.ui.flash(HEADPHONES_LOST);
+                }
+                JackMove::Nothing if !active && self.model.playback != PlaybackState::Paused => {
+                    self.model.speaker_active = self.speaker_route();
+                }
+                JackMove::Nothing => {}
+            }
+        }
         self.dirty.mark_both();
         Ok(())
     }
     pub(crate) fn switch(&mut self, out: AudioOutput) -> Result<(), String> {
+        self.jack_resume = None;
         if let AudioOutput::Bluetooth(address) = &out {
             self.bt_state.playback_rate(address)?;
         }
@@ -672,7 +750,16 @@ impl Runtime {
         }
         let eq_moved = self.follow_output_eq();
         self.dirty.mark_both();
-        if active || waited {
+        if waited
+            && self.model.current().is_some_and(Track::is_spotify)
+            && self.model.playback == PlaybackState::Paused
+        {
+            self.sync_bt_volume();
+            self.toggle()?;
+        } else if active && self.model.current().is_some_and(Track::is_spotify) {
+            self.sync_bt_volume();
+            self.open_spotify_sink()?;
+        } else if active || waited {
             self.load()?
         } else if eq_moved {
             // Paused: the next Play opens with the new output's equalizer, as `reload_dsp` does.
@@ -689,5 +776,36 @@ impl Runtime {
         self.checkpoint();
         self.dirty.mark_render();
         Ok(())
+    }
+}
+
+type JackEntry = (reborn_core::QueueEntryId, i64);
+
+fn resume_on_replug(
+    paused: Option<JackEntry>,
+    current: Option<JackEntry>,
+    wired: bool,
+    still_paused: bool,
+) -> bool {
+    wired && still_paused && paused.is_some() && paused == current
+}
+
+#[cfg(test)]
+mod jack_tests {
+    use super::*;
+    #[test]
+    fn replug_only_continues_the_entry_paused_by_unplug() {
+        let song = Some((reborn_core::QueueEntryId(1), -9));
+        assert!(resume_on_replug(song, song, true, true));
+        assert!(!resume_on_replug(None, song, true, true));
+        assert!(!resume_on_replug(song, None, true, true));
+        assert!(!resume_on_replug(song, song, false, true));
+        assert!(!resume_on_replug(song, song, true, false));
+        for other in [
+            (reborn_core::QueueEntryId(2), -9),
+            (reborn_core::QueueEntryId(1), -10),
+        ] {
+            assert!(!resume_on_replug(song, Some(other), true, true));
+        }
     }
 }

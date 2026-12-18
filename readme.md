@@ -1,5 +1,16 @@
 # Y2Reborn
 
+> [Community website and Updater CE instructions](https://jpe230.github.io/Y2Reborn/#install) · [Sign in](https://jpe230.github.io/Y2Reborn/#account)
+> **Community Spotify preview for baseline 322**
+> Read the [setup and release notes](tools/spotify-release/README.md) before installing.
+> The upstream release links below refer to the standard player. Upstream updates can replace this preview.
+> Each owner supplies their own Soloist download, API key and Web API client ID.
+> Never post keys, authorization links, device data or private images in an issue.
+
+This branch adds Spotify playback, library browsing, and Cover Flow for saved albums.
+Follow the [phone sign-in guide](tools/spotify-pages.md) to set up authorization.
+Developers can also read the [device integration notes](docs/spotify-device.md).
+
 **The music player for the Innioasis Y2 running [Y2Linux](https://github.com/SchulzCode/Y2Linux).** Made for the
 click wheel: smooth at 60 frames per second, quick with large libraries, and it looks the way you want with seventeen
 skins. Written in Rust, it decodes with FFmpeg, draws with OpenGL ES on the Y2's GPU and keeps its library in SQLite.

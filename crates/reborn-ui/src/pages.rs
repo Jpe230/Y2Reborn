@@ -37,7 +37,7 @@ impl Page {
             ..Default::default()
         }
     }
-    fn hero(title: impl Into<String>, body: impl Into<String>) -> Self {
+    pub(crate) fn hero(title: impl Into<String>, body: impl Into<String>) -> Self {
         Self {
             hero: Some(Hero {
                 title: title.into(),
@@ -46,7 +46,7 @@ impl Page {
             ..Default::default()
         }
     }
-    fn with_rows(mut self, rows: Vec<Item>) -> Self {
+    pub(crate) fn with_rows(mut self, rows: Vec<Item>) -> Self {
         self.rows = rows;
         self
     }
@@ -69,6 +69,10 @@ pub(crate) fn home_rows(s: &Settings, shelves: (bool, bool)) -> Vec<Item> {
             .filter(|(key, _)| s.home_place_shown(key, has_books, has_videos))
             .map(|(key, label)| row(label, key, "")),
     );
+    if s.spotify_enabled {
+        let at = rows.iter().position(|r| r.key == "music").unwrap_or(0) + 1;
+        rows.insert(at, row("Spotify", "spotify", ""));
+    }
     rows.push(row("Settings", "settings", ""));
     rows
 }
@@ -117,28 +121,29 @@ fn music(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Vec<Item> {
             crate::components::count(n, one, many)
         }
     };
-    vec![
+    let items = vec![
         row("Artists", "artists", counted(artists, "artist", "artists")),
         row("Albums", "albums", counted(albums, "album", "albums")),
         row("Songs", "tracks", counted(songs, "song", "songs")),
         row("Genres", "genres", counted(genres, "genre", "genres")),
         row("Folders", "folders", ""),
-    ]
-    .into_iter()
-    // Recently Added, Recently Played, Most Played (Y2Reborn #109, #158).
-    .chain(
-        crate::play_options::LISTS
-            .iter()
-            .map(|(filter, title)| row(title, &format!("list:{filter}"), "")),
-    )
-    // Playlists and Search taken off Home stay at hand here.
-    .chain(
-        [("playlists", "Playlists"), ("search", "Search")]
-            .into_iter()
-            .filter(|(key, _)| !m.settings.home_shows(key))
-            .map(|(key, label)| row(label, key, "")),
-    )
-    .collect()
+    ];
+    items
+        .into_iter()
+        // Recently Added, Recently Played, Most Played (Y2Reborn #109, #158).
+        .chain(
+            crate::play_options::LISTS
+                .iter()
+                .map(|(filter, title)| row(title, &format!("list:{filter}"), "")),
+        )
+        // Playlists and Search taken off Home stay at hand here.
+        .chain(
+            [("playlists", "Playlists"), ("search", "Search")]
+                .into_iter()
+                .filter(|(key, _)| !m.settings.home_shows(key))
+                .map(|(key, label)| row(label, key, "")),
+        )
+        .collect()
 }
 
 /// Customize's Home Menu value: "Standard", the pinned lists, what is
@@ -222,6 +227,13 @@ fn page_of(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
         Screen::PcTransfer => pc_transfer(m),
         Screen::SettingsAudio => sound(ui, m),
         Screen::LastFm => lastfm(ui, m),
+        Screen::Spotify => crate::spotify::hub_page(ui, m),
+        Screen::SpotifyTracks => crate::spotify::tracks_page(ui),
+        Screen::SpotifyAlbums => crate::spotify::albums_page(ui),
+        Screen::SpotifyArtists => crate::spotify::artists_page(ui),
+        Screen::SpotifyPlaylists => crate::spotify::playlists_page(ui),
+        Screen::SpotifySearch => crate::spotify::search_page(ui),
+        Screen::SpotifySettings => crate::spotify::settings_page(ui, m),
         Screen::Equalizer => equalizer(ui, m),
         Screen::Crossfade => crossfade(m),
         Screen::Balance => balance(m),
@@ -239,6 +251,12 @@ fn page_of(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
                 "Crossfade",
                 "crossfade",
                 crate::crossfade_label(m.settings.crossfade_ms),
+            )
+            .with_kind(RowKind::Chevron),
+            row(
+                "Spotify",
+                "spotify_settings",
+                crate::spotify::summary(ui, m),
             )
             .with_kind(RowKind::Chevron),
         ]),

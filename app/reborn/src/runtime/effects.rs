@@ -135,6 +135,7 @@ impl Runtime {
             }
             Effect::CancelDownload => client::abort_download(),
             Effect::Radio(request) => self.radio(request)?,
+            Effect::Spotify(request) => self.on_spotify(*request)?,
             Effect::LastFm(request) => self.lastfm_request(request)?,
             Effect::SetScrobbleLog(on) => {
                 self.model.settings.scrobble_log = on;
@@ -445,6 +446,11 @@ impl Runtime {
     /// Play the changed sound settings: restart what plays; a held pause
     /// gives its stream back, or Play would continue with the old ones.
     pub(crate) fn reload_dsp(&mut self) -> Result<(), String> {
+        if self.model.current().is_some_and(Track::is_spotify) {
+            self.spotify.configure_eq(&self.model.settings);
+            self.checkpoint();
+            return Ok(());
+        }
         if matches!(
             self.model.playback,
             PlaybackState::Playing | PlaybackState::Buffering

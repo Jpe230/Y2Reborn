@@ -35,6 +35,34 @@ impl Runtime {
         // A station has no next track: the next station of its list.
         } else if self.model.current().is_some_and(Track::is_radio) {
             self.zap(delta)?;
+        // When Spotify Connect owns the remote queue, delegate skip to Soloist.
+        } else if self.model.current().is_some_and(Track::is_spotify)
+            && self.spotify.sync.queue_owner == reborn_core::QueueOwner::RemoteConnect
+        {
+            self.spotify.skip_remote(delta > 0);
+        } else if self.model.playback == PlaybackState::Paused
+            && self.model.current().is_some_and(Track::is_spotify)
+        {
+            if !step_paused(&mut self.model, delta) {
+                if delta < 0 {
+                    self.seek_to(0);
+                } else {
+                    self.ui.flash("End of queue");
+                }
+                return Ok(());
+            }
+            self.jack_resume = None;
+            self.seek_until = None;
+            self.held_since = None;
+            self.playback.stop(self.model.generation);
+            self.spotify.stop_for_local();
+            if let Some(track) = self.model.current().cloned() {
+                self.spotify.cued = track.is_spotify();
+                self.fetch_spotify_cover(&track);
+            }
+            self.model.playback = PlaybackState::Paused;
+            self.dirty.mark_both();
+            self.checkpoint();
         // Previous more than 3 s into a song starts it again; a
         // second press goes back a song (Y2Reborn #21).
         } else if delta < 0
@@ -52,6 +80,9 @@ impl Runtime {
         {
             self.load()?
         } else {
+            if self.model.current().is_some_and(Track::is_spotify) {
+                self.spotify.stop_for_local();
+            }
             self.model.invalidate();
             self.playback.stop(self.model.generation);
         }
@@ -147,5 +178,48 @@ impl Runtime {
             });
         }
         Ok(())
+    }
+}
+
+/// AppModel::step stops at an edge. Keep a paused selection intact there.
+fn step_paused(model: &mut AppModel, delta: i32) -> bool {
+    let index = model.queue_position;
+    if delta < 0 && index == 0 {
+        return false;
+    }
+    if delta > 0 && index + 1 >= model.queue.len() {
+        return model.settings.repeat == reborn_core::RepeatMode::All && model.wrap();
+    }
+    model.step(delta)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn spotify_paused_navigation_preserves_pause_and_wraps_only_on_repeat_all() {
+        let mut model = AppModel::default();
+        let songs = (0..3)
+            .map(|i| {
+                Track::from_spotify(&reborn_core::SpotifyTrack {
+                    uri: format!("spotify:track:{i}"),
+                    ..Default::default()
+                })
+            })
+            .collect();
+        assert!(model.replace_queue(songs, 1).is_ok());
+        model.position_ms = 50_000;
+        model.playback = PlaybackState::Paused;
+        assert!(step_paused(&mut model, -1));
+        assert_eq!((model.queue_position, model.position_ms), (0, 0));
+        assert!(!step_paused(&mut model, -1));
+        assert!(step_paused(&mut model, 1));
+        assert!(step_paused(&mut model, 1));
+        assert!(!step_paused(&mut model, 1));
+        assert_eq!(model.playback, PlaybackState::Paused);
+        model.settings.repeat = reborn_core::RepeatMode::All;
+        assert!(step_paused(&mut model, 1));
+        assert_eq!(model.queue_position, 0);
+        assert_eq!(model.playback, PlaybackState::Paused);
     }
 }

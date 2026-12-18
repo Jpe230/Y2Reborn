@@ -89,6 +89,20 @@ pub enum Screen {
     Playlists,
     /// Settings > Last.fm: sign-in, scrobbling and the scrobbler log.
     LastFm,
+    /// Native Spotify streaming entry point (Liked Songs, Albums, Playlists, Artists, Search).
+    Spotify,
+    /// A list of Spotify tracks (Liked Songs, Recently Played, Album, Artist, Playlist).
+    SpotifyTracks,
+    /// Saved Spotify albums.
+    SpotifyAlbums,
+    /// Followed Spotify artists.
+    SpotifyArtists,
+    /// User Spotify playlists.
+    SpotifyPlaylists,
+    /// Spotify catalogue search results (tracks, albums, artists, playlists).
+    SpotifySearch,
+    /// Settings > Library > Spotify: enable/disable, sign-in portal, Connect status, logout.
+    SpotifySettings,
     /// One playlist; the navigation filter holds its file's path.
     Playlist,
     /// About & Updates > Error Reports; filter "info": what is sent, "save":

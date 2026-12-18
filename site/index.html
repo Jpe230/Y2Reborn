@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reborn · a music player for the Innioasis Y2</title>
-<meta name="description" content="Reborn is a free, open music player for the Innioasis Y2: made for the click wheel, with Cover Flow, Bluetooth, internet radio, audiobooks, videos, lyrics and skins.">
-<meta property="og:title" content="Reborn · a music player for the Innioasis Y2">
+<title>Y2Reborn · Spotify community preview</title>
+<meta name="description" content="A community fork of Reborn with Spotify playback for the Innioasis Y2: made for the click wheel, with Cover Flow, Bluetooth, internet radio, audiobooks, videos, lyrics and skins.">
+<meta property="og:title" content="Y2Reborn · Spotify community preview">
 <meta property="og:description" content="Made for the click wheel: Cover Flow, Bluetooth, internet radio, audiobooks, videos, lyrics and skins.">
-<meta property="og:image" content="https://schulzcode.github.io/Y2Reborn/img/now-playing.png">
+<meta property="og:image" content="https://jpe230.github.io/Y2Reborn/img/now-playing.png">
 <meta name="theme-color" content="#06070a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2306070a'/%3E%3Cpath d='M5 17c3-5 5 5 8 0s5 5 8 0 4 3 6 0' fill='none' stroke='%236ea0ff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <script>document.documentElement.className = "js";</script>
@@ -29,21 +29,21 @@
     <a href="#new">What's new</a>
     <a href="#install">Install</a>
   </nav>
-  <a class="button small" href="https://github.com/SchulzCode/Y2Linux/releases/latest">Download</a>
+  <a class="button small" href="#account">Sign in</a>
 </header>
 
 <main id="top">
 
 <section class="hero">
   <div class="hero-text">
-    <p class="eyebrow">For the Innioasis Y2 · free and open</p>
-    <h1>Your Y2,<br>reborn.</h1>
-    <p class="lead">A music player made for the click wheel. Smooth at sixty pictures a second, quick with large libraries, and it looks the way you want.</p>
+    <p class="eyebrow">Innioasis Y2 · Community preview</p>
+    <h1>Spotify<br>on Y2.</h1>
+    <p class="lead">Shuffle your Liked Songs, browse saved albums in Cover Flow and control Spotify with the click wheel. Keep your local library alongside it.</p>
     <div class="actions">
-      <a class="button" href="https://github.com/SchulzCode/Y2Linux/releases/latest">Download the latest release</a>
-      <a class="button ghost" href="https://github.com/SchulzCode/Y2Reborn">Source code</a>
+      <a class="button" href="#install">Set up Spotify</a>
+      <a class="button ghost" href="https://github.com/Jpe230/Y2Reborn/tree/spotify-preview">Source code</a>
     </div>
-    <p class="note"><strong>Public beta.</strong> Reborn comes with Y2Linux, a new system for the player. You can go back to the original software at any time.</p>
+    <p class="note"><strong>Baseline 322.</strong> Requires Spotify Premium and your own developer credentials. Upstream system updates can replace this preview.</p>
   </div>
 
   <div class="player" id="player">
@@ -142,7 +142,7 @@
     <h2>Wireless that picks the best it can.</h2>
     <p>Bluetooth headphones and speakers with SBC, AAC and LDAC, chosen automatically. The music follows your headphones when they connect.</p>
     <ul>
-      <li><strong>Updates over Wi-Fi</strong>: the player offers a new version and installs it; your music and settings stay.</li>
+      <li><strong>Updates over Wi-Fi</strong>: installing an upstream update removes the Spotify customization.</li>
       <li><strong>Last.fm</strong> scrobbling: scan a code with your phone to sign in; plays wait while you are offline.</li>
       <li><strong>Wi-Fi Share</strong> <span class="tag">new</span>: the player becomes a small website on your home network. Scan its code with a phone, an iPhone too, or open its address on a computer, and copy music to Internal Storage or the SD card without a cable. <a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/WIFI-SHARE.md">How it works</a></li>
       <li>Copy music over USB from Windows, macOS and Linux, to Internal Storage or the SD card.</li>
@@ -266,56 +266,61 @@
   </div>
 </section>
 
-<section class="news" id="new">
-  <p class="eyebrow">What's new</p>
-  <h2>The newest versions, in short.</h2>
-  <p class="lead">Reborn and Y2Linux are updated together. A player on Wi-Fi offers each new version by itself.</p>
-  <div id="releases" class="releases">
-    <p class="note">The list of versions is on the <a href="https://github.com/SchulzCode/Y2Linux/releases">releases page</a>.</p>
-  </div>
-  <p class="note"><a href="https://github.com/SchulzCode/Y2Linux/releases">All versions with full notes and downloads</a></p>
+<section id="new">
+  <p class="eyebrow">What’s new · Spotify preview</p>
+  <h2>From phone to wheel.</h2>
+  <p class="lead">Start a song on your phone and choose Y2Reborn in Spotify Connect. On the Y2, open Home → Spotify for playlists, Liked Songs and saved albums.</p>
+  <p class="note">This independent fork builds on <a href="https://schulzcode.github.io/Y2Reborn/">the original Y2Reborn</a>. Screenshots show the base player. Check <a href="https://github.com/Jpe230/Y2Reborn/releases">fork releases</a> for preview kits.</p>
 </section>
-
 <section class="install" id="install">
-  <p class="eyebrow">Install</p>
-  <h2>On your Y2 in a few minutes.</h2>
-  <p class="lead">Reborn has no installer of its own: it comes with <a href="https://github.com/SchulzCode/Y2Linux">Y2Linux</a>, the system it runs on. Installing replaces the player's software. Your way back to the original software stays open.</p>
-
+  <p class="eyebrow">Install · Developer preview</p>
+  <h2>Prepare a private upgrade.</h2>
+  <p class="lead">Only for an Innioasis Y2 already running Y2Linux 1.0 Beta 9.3.69 (baseline 322). This package has been checked offline only. Flashing can erase your files or prevent startup.</p>
+  <p class="note">Back up music and settings. Read the <a href="https://github.com/SchulzCode/Y2Linux/blob/baseline-322/docs/RECOVERY-AND-UPDATES.md">recovery guide</a> first. Starting from stock? Follow the <a href="https://github.com/SchulzCode/Y2Linux/blob/baseline-322/docs/INSTALL.md">baseline installation instructions</a> first. Initial installation replaces user data. Verify Wi-Fi and local playback before proceeding.</p>
   <div class="ways">
     <article class="way">
-      <h3><span class="step">A</span> With the Innioasis Updater <span class="tag">easiest</span></h3>
-      <p>The community's updater installs Y2Linux for you on Windows, macOS and Linux.</p>
-      <ol>
-        <li>Download <a href="https://innioasis.app/guide.html#download-updater">Innioasis Updater CE</a> and open it.</li>
-        <li>Choose <strong>Y2</strong>, then <strong>Reborn (Y2Linux)</strong> and the latest release.</li>
-        <li>Click <strong>Install / Restore</strong>, switch the Y2 off and connect it when asked.</li>
-        <li>Copy <code>system.img</code> from the Innioasis Y2 firmware package v3.2.0 into the <strong>Firmware</strong> folder on Internal Storage. Wi-Fi and Bluetooth switch on with it.</li>
-      </ol>
-      <p><a href="https://innioasis.app/guides/reborn-y2linux-y2.html">Step-by-step guide for each computer</a></p>
+      <h3><span class="step">1</span> Gather files</h3>
+      <p>Use Linux or WSL with Python 3.10+ and e2fsprogs. Extract the <a href="https://github.com/Jpe230/Y2Reborn/releases">Spotify preview kit</a> and verify its published checksum. If no kit is available, stop here.</p>
+      <p>Place the original <a href="https://github.com/SchulzCode/Y2Linux/releases/tag/baseline-322">322 first-install ZIP</a> and <a href="https://developer.spotify.com/personal/documentation/soloist/reference/downloads-and-updates">Soloist Linux ARM32 archive</a> beside the kit folder.</p>
     </article>
-
     <article class="way">
-      <h3><span class="step">B</span> With SP Flash Tool</h3>
-      <p>The manual way, for people who know the tool.</p>
-      <ol>
-        <li>Get the first-install zip from the <a href="https://github.com/SchulzCode/Y2Linux/releases/latest">latest release</a> and the Innioasis Y2 firmware package v3.2.0.</li>
-        <li>SP Flash Tool, <strong>Download Only</strong>, with the scatter file from the Y2Linux zip.</li>
-        <li>Connect the switched-off Y2 and wait for the green tick.</li>
-        <li>Copy <code>system.img</code> into the <strong>Firmware</strong> folder, as above.</li>
-      </ol>
-      <p><a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/INSTALL.md">Full install guide</a></p>
+      <h3><span class="step">2</span> Build locally</h3>
+      <p>Run the commands below inside the extracted kit. Stop on any error. Keep the generated folder and ZIP private. Both contain Soloist.</p>
+      <p>The public kit, GitHub source ZIP and original first-install ZIP are unsuitable for this upgrade.</p>
     </article>
-
     <article class="way">
-      <h3><span class="step">C</span> Already on Y2Linux</h3>
-      <p>Nothing to download on a computer.</p>
-      <ol>
-        <li>Connect the player to Wi-Fi.</li>
-        <li>Settings → System → Software Update → <strong>Update Now</strong>.</li>
-      </ol>
-      <p>Your music, playlists, settings, Wi-Fi networks and Bluetooth pairings stay.</p>
+      <h3><span class="step">3</span> Inspect in CE</h3>
+      <p>With the player disconnected, open <a href="https://innioasis.app/guide.html#download-updater">Innioasis Updater CE</a> → Select Software → Browse Files. Choose <code>private-y2/Y2Reborn-322-private.zip</code>. Uncheck Rockbox themes and fonts.</p>
+      <p><strong>Experimental.</strong> CE flashing is unverified. Stop before Install / Restore. Use the manual steps below for partition control.</p>
     </article>
   </div>
+  <pre class="code"><code>sha256sum -c SHA256SUMS
+python3 prepare.py --ce-zip ../Y2Linux-1.0.0-beta.9.3.69-first-install.zip ../soloist_release_arm32.tar.gz ../private-y2
+(cd ../private-y2 &amp;&amp; sha256sum -c SHA256SUMS)</code></pre>
+  <div class="faq"><details open><summary>Manual upgrade with SP Flash Tool v5.2032</summary>
+  <p>Choose <strong>Download Only</strong>. Load <code>MT6582_preserve_data_scatter.txt</code> from the private folder. Verify only BOOTIMG → BOOTIMG.img and ANDROID → Y2ROOT.img are selected. Leave USRDATA and PRELOADER unchecked. Stop on any format request or partition change.</p>
+  <p>Click Download and connect the powered-off Y2 by USB. Wait for Download OK before disconnecting. Existing user data can include old credentials.</p></details></div>
+</section>
+<section class="faq" id="account">
+  <p class="eyebrow">Spotify Premium · Sign in</p>
+  <h2>Pair your player.</h2>
+  <details open><summary>1. Create your credentials</summary>
+<p>Each owner needs two separate values. Never give them to the maintainer or enter them on this website.</p>
+<ol><li>Generate a <a href="https://developer.spotify.com/dashboard/soloist">Soloist API key</a> for playback. Treat it like a password.</li>
+<li>Create a personal <a href="https://developer.spotify.com/dashboard">Spotify developer app</a> with Web API access for library browsing. Register the exact redirect address described below. Copy the <b>Client ID</b>. Leave the client secret alone. The Y2 uses PKCE.</li></ol>
+</details>
+  <details><summary>2. Choose your redirect address</summary>
+<p><b>Automatic phone return.</b> Upload <code>spotify-pages.zip</code> to <a href="https://developers.cloudflare.com/pages/get-started/direct-upload/">Cloudflare Pages</a> using Direct Upload. Use a dedicated project with no analytics. Open the production site and register its exact HTTPS root address including the final slash, for example <code>https://your-project.pages.dev/</code>. No server functions are needed.</p>
+<p><b>Manual return.</b> Register <code>http://127.0.0.1:8989/login</code>. This option works without hosting. Use Manual sign-in on the Y2’s browser page.</p>
+</details>
+  <details><summary>3. Connect the library and player</summary>
+<ol><li>On the Y2 open <b>Settings → Spotify</b>, turn on Spotify Streaming and choose Sign In to Spotify.</li>
+<li>Scan the QR code with your phone on the same trusted private Wi-Fi. The temporary page uses HTTP. Avoid public networks. Keep the Y2 awake.</li>
+<li>Enter the Client ID and Soloist API key on the player’s local page. For automatic return enter your registered HTTPS address, then Continue with Spotify. Approve in the same tab. If prompted, allow local network access.</li>
+<li>For manual return, fill in the two values, expand Manual sign-in and open Spotify. Copy the full redirected address from the new tab even if it cannot load. Paste it into the original tab and finish.</li>
+<li>Open Spotify on your phone, play a song at a comfortable volume, then choose <b>Y2Reborn</b> in the device picker. Open Home → Spotify on the Y2.</li></ol>
+<p>Only the local player stores the key and tokens. The HTTPS host receives the temporary code and state in the callback query. Do not share callback URLs, QR codes, diagnostics, device images or account files. Sign Out clears Web API tokens but retains setup credentials. Before giving away a player, revoke the credentials and wipe its private data.</p>
+</details>
 </section>
 
 <section class="faq" id="questions">
@@ -326,14 +331,15 @@
   <details><summary>Why do I need a file from Innioasis?</summary><p>The Wi-Fi and Bluetooth chip needs its maker's firmware, which this project may not hand out. The player takes it from <code>system.img</code> of the Innioasis firmware package once you copy that file into the <strong>Firmware</strong> folder. Music works without it.</p></details>
   <details><summary>Can I copy music from an iPhone or without a cable?</summary><p>Yes, with Wi-Fi Share (Settings → Library → Wi-Fi Share). The player shows a QR code and a six-digit code; any phone, tablet or computer on the same Wi-Fi opens a file browser for Internal Storage and the SD card in its browser. The connection is not encrypted, so use it on a network you trust. A USB cable is faster for a whole library.</p></details>
   <details><summary>Does FM radio work on my Y2?</summary><p>Only if your Y2's hardware receives FM. Later revisions of the Y2 do; the first revision has the tuner chip but picks up no stations, and no software can change that. Try it: Radio → FM Radio → Search for Stations, with wired headphones plugged in. If the search finds nothing, <strong>Hide FM Radio</strong> on that page takes FM out of the menu. FM also needs the same Innioasis <code>system.img</code> as Wi-Fi and Bluetooth; a player set up before FM arrived needs that file copied into the <strong>Firmware</strong> folder once more. <a href="https://github.com/SchulzCode/Y2Linux/blob/main/docs/FM-RADIO.md">FM radio guide</a></p></details>
-  <details><summary>Is it finished?</summary><p>No. It is a public beta that gets updates often. What is known not to work is listed with every <a href="https://github.com/SchulzCode/Y2Linux/releases/latest">release</a>.</p></details>
-  <details><summary>Something is wrong. What now?</summary><p>Send an error report from the player (Settings → System → Error Reports) and <a href="https://github.com/SchulzCode/Y2Reborn/issues">open an issue</a>. <strong>Restore Previous System</strong> in the player's diagnostics takes you back to the version you had before an update.</p></details>
-  <details><summary>Which players does it run on?</summary><p>The Innioasis Y2 only.</p></details>
+<details><summary>Albums load but playback does not start</summary><p>Verify your Soloist key and choose the Y2 in Spotify Connect. The library uses the Web API, while audio requires a separate Soloist connection.</p></details>
+<details><summary>Soloist expired or the installer rejects the archive</summary><p>Spotify builds expire after 90 days. Obtain a compatible kit and current official ARM32 archive. Rebuild and repeat the preserve-data upgrade for a supported baseline. Never bypass a checksum failure.</p></details>
+<details><summary>How do I go back?</summary><p>Use the original baseline 322 preserve-data scatter and its original BOOTIMG and ANDROID images following the upstream guide. Upstream system updates can replace this fork. Keep the original package and your backups.</p></details>
+
 </section>
 
 <section class="open" id="open">
   <div class="pillar"><h3>Open source</h3><p>Reborn and Y2Linux are public on GitHub, down to the drivers written for this player. Read it, change it, build it yourself.</p></div>
-  <div class="pillar"><h3>No account, no tracking</h3><p>The player goes online only for what you ask of it: radio, updates, the clock, Last.fm if you sign in, and an error report when you send one.</p></div>
+  <div class="pillar"><h3>Spotify is optional</h3><p>Local playback works without a Spotify account. Only enter your credentials on your own Y2’s local setup page.</p></div>
   <div class="pillar"><h3>Always a way back</h3><p><strong>Restore Previous System</strong> returns to the version before an update, and the original Innioasis software can be put back at any time.</p></div>
 </section>
 

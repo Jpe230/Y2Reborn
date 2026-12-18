@@ -14,7 +14,11 @@ impl Runtime {
             PlaybackState::Playing | PlaybackState::Buffering
         );
         // A station started while dark (a headphone button, the queue) needs the radio back.
-        let streaming = playing && self.model.current().is_some_and(|t| t.is_radio());
+        let streaming = playing
+            && self
+                .model
+                .current()
+                .is_some_and(|t| t.is_radio() || t.is_spotify());
         if streaming && self.wifi_idle_off {
             return self.wifi_idle_restore();
         }
@@ -385,6 +389,12 @@ impl Runtime {
                 self.pause();
                 Ok(())
             }
+            PlaybackAction::Resume
+                if self.model.current().is_some_and(Track::is_spotify)
+                    && self.model.playback == PlaybackState::Paused =>
+            {
+                self.toggle()
+            }
             PlaybackAction::Resume => {
                 if self.resume_in_place() {
                     Ok(())
@@ -393,6 +403,8 @@ impl Runtime {
                 }
             }
             PlaybackAction::Stop => {
+                self.jack_resume = None;
+                self.spotify.stop_for_local();
                 // A start still opening its sink: without this it stays
                 // pending for good and every action answers "Audio output
                 // is still starting".
@@ -407,6 +419,10 @@ impl Runtime {
             }
             PlaybackAction::Next => self.effect(Effect::NextTrack),
             PlaybackAction::Previous => self.effect(Effect::PreviousTrack),
+            PlaybackAction::Seek(ms) if self.model.current().is_some_and(Track::is_spotify) => {
+                self.seek_to(ms);
+                Ok(())
+            }
             PlaybackAction::Seek(ms) => {
                 self.model.position_ms = ms.min(
                     self.model

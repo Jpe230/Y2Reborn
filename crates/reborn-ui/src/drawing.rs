@@ -2,11 +2,47 @@
 use crate::*;
 
 impl Ui {
+    pub fn take_artwork_frame(&self) -> bool {
+        self.artwork_frame.replace(false)
+    }
+    // The server does not report a byte count. Sweep below the status bar
+    // without implying a percentage or covering the current selection.
+    fn loading_bar(&self, m: &AppModel, frame: &mut Vec<Quad>) {
+        let browsing = matches!(
+            m.screen,
+            Screen::SpotifyTracks
+                | Screen::SpotifyAlbums
+                | Screen::SpotifyPlaylists
+                | Screen::SpotifySearch
+        );
+        let art = self.artwork_loading
+            && (!self.wanted.borrow().is_empty() || !self.wanted_logos.borrow().is_empty());
+        let visible = !m.screen_off
+            && m.navigation.modal.is_none()
+            && self.keyboard.is_none()
+            && self.alert.is_none()
+            && self.pairing.is_none()
+            && !self.update_run
+            && (art || (browsing && self.spotify_loading));
+        self.loading_bar_drawn.set(visible);
+        if visible {
+            let phase = self.spin_phase();
+            let width = theme::WIDTH;
+            let segment = width * 0.24;
+            let x = (width - segment) * (0.5 - 0.5 * (phase * std::f32::consts::TAU).cos());
+            frame.push(Quad::rect(0., 35., width, 2., theme::color::RING_TRACK));
+            frame.push(Quad::rect(x, 35., segment, 2., theme::color::ACCENT));
+        }
+    }
     pub fn draw(&self, m: &AppModel, tracks: &[Track], has_art: bool) -> Vec<Quad> {
+        self.artwork_frame.set(true);
+        self.wanted.borrow_mut().clear();
+        self.wanted_logos.borrow_mut().clear();
         self.motion.begin_frame();
         self.spinner_drawn.set(false);
         glyph_cache::begin_frame();
         let mut frame = screens::draw(self, m, tracks, has_art);
+        self.loading_bar(m, &mut frame);
         self.flow.borrow_mut().end_frame();
         // Each screen is recoloured before the slide keeps it, so a slide into or out of a film
         // recolours only the other screen.

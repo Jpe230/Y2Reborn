@@ -75,10 +75,7 @@ fn error(e: c_int) -> String {
 fn text(b: &[c_char]) -> String {
     b.iter()
         .take_while(|&&c| c != 0)
-        .map(|&c| c as u8)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .map(|b| b as char)
+        .map(|c| char::from(c.to_ne_bytes()[0]))
         .collect()
 }
 fn native_format(format: PcmFormat) -> u32 {

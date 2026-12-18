@@ -35,6 +35,11 @@ pub fn installing(c: &mut Canvas) {
 
 pub fn page(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactive: bool) {
     components::status_bar(c, ui, m, &screen_title(m), true);
+    if m.screen == Screen::SpotifyTracks && crate::spotify::track_count(ui) > 0 {
+        let focus = m.navigation.focus.min(crate::spotify::track_count(ui) - 1);
+        group_page(c, ui, m, &Page::default(), focus, interactive, 38.);
+        return;
+    }
     let page = match m.screen {
         Screen::Diagnostics | Screen::DiagnosticSection => Page {
             rows: ui.rows(m, tracks),

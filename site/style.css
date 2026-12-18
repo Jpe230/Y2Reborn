@@ -252,3 +252,9 @@ footer p { max-width: 760px; margin: 0 auto .8em; }
   .tour-stage { position: static; height: auto; padding: 4rem 1.25rem; }
   .tour-words, .tour-hint { display: none; }
 }
+
+.install .way { min-width: 0; overflow-wrap: anywhere; }
+.install pre.code { margin: 1.5rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.faq details { overflow-wrap: anywhere; }
+.faq ol { padding-left: 1.3rem; color: var(--muted); }
+.faq li { margin: .65rem 0; }

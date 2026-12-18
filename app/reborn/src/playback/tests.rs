@@ -958,11 +958,16 @@ fn stop_send_deadline_covers_a_full_command_queue() {
     let (sink, sink_rx) = sync_channel(1);
     sink.try_send(SinkCommand::Stop(None)).unwrap();
     let (decode, _decode_rx) = sync_channel(1);
+    let (pcm_tx, _pcm_rx) = sync_channel(1);
     let (event_sender, events) = sync_channel(64);
     let mut playback = Playback {
         decode,
         decoder: thread::current(),
         sink,
+        pcm_tx,
+        buffered: Arc::new(AtomicU64::new(0)),
+        audible_us: Arc::new(AtomicU64::new(0)),
+        external_format: PcmFormat::S16LE,
         events,
         #[cfg(test)]
         event_sender,
@@ -997,11 +1002,16 @@ fn stop_with_unavailable_worker_fails_without_blocking() {
     let (sink, sink_rx) = sync_channel(1);
     drop(sink_rx);
     let (decode, _decode_rx) = sync_channel(1);
+    let (pcm_tx, _pcm_rx) = sync_channel(1);
     let (event_sender, events) = sync_channel(64);
     let mut playback = Playback {
         decode,
         decoder: thread::current(),
         sink,
+        pcm_tx,
+        buffered: Arc::new(AtomicU64::new(0)),
+        audible_us: Arc::new(AtomicU64::new(0)),
+        external_format: PcmFormat::S16LE,
         events,
         #[cfg(test)]
         event_sender,
@@ -2256,4 +2266,39 @@ fn a_bluetooth_sink_is_topped_up_with_silence_not_left_to_run_dry() {
         super::output::top_up_silence(&mut unknown, PcmFormat::S16LE, 48_000),
         0
     );
+}
+
+#[test]
+fn spotify_sink_clock_counts_music_and_resets_on_reuse() -> Result<(), String> {
+    let root = std::env::temp_dir().join(format!("reborn-pcm-clock-{}", std::process::id()));
+    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    let log = Observer::new(&root).map_err(|e| e.to_string())?;
+    let opens = Arc::new(AtomicU64::new(0));
+    let counter = opens.clone();
+    let mut playback = Playback::with_sink(
+        log,
+        root.clone(),
+        Box::new(move |_, _, _| {
+            counter.fetch_add(1, Ordering::Relaxed);
+            Ok(Box::new(Sink {
+                frames: Arc::new(AtomicU64::new(0)),
+                fail: false,
+                rate: 44_100,
+                samples: None,
+            }))
+        }),
+    )?;
+    playback.open_external_sink(spec(AudioOutput::Wired, 44_100), 1, 50, 1)?;
+    assert!(playback.push_external_pcm(1, &vec![0; 4410 * 4], 44_100, 0));
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while playback.audible_us() < 100_000 && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(playback.audible_us(), 100_000);
+    let kept = playback.switch_and_wait(2)?.ok_or("sink closed")?;
+    playback.open_external_sink(kept, 2, 50, 2)?;
+    assert_eq!(opens.load(Ordering::Relaxed), 1);
+    assert_eq!(playback.audible_us(), 0);
+    playback.shutdown(3)?;
+    std::fs::remove_dir_all(root).map_err(|e| e.to_string())
 }

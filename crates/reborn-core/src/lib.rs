@@ -26,12 +26,17 @@ pub use screens::Screen;
 pub mod scrobble;
 mod sleep;
 pub mod sort;
+pub mod spotify;
 pub mod whats_new;
 mod zones;
 pub use names::{joined_names, split_artists, split_genres};
 pub use radio::{RadioRequest, RadioStation};
 use serde::{Deserialize, Serialize};
 pub use sleep::{SleepChoice, SleepItem, SleepTimer, SLEEP_MINUTES};
+pub use spotify::{
+    spotify_track_id, QueueOwner, SpotifyAlbum, SpotifyArtist, SpotifyPhase, SpotifyPlaylist,
+    SpotifyRequest, SpotifySearchResults, SpotifyStatus, SpotifyTrack, SPOTIFY_SOURCE,
+};
 use std::{
     collections::HashMap,
     fs,
@@ -497,6 +502,19 @@ impl Track {
     pub fn is_radio(&self) -> bool {
         self.source_id == RADIO_SOURCE
     }
+    /// A Spotify streaming track: `path` holds the `spotify:track:...` URI,
+    /// `filename` holds the cover artwork URL (if any).
+    pub fn is_spotify(&self) -> bool {
+        self.source_id == SPOTIFY_SOURCE
+    }
+    /// The Spotify URI if this track comes from Spotify.
+    pub fn spotify_uri(&self) -> Option<&str> {
+        self.is_spotify().then(|| self.path.to_str()).flatten()
+    }
+    /// The cover artwork URL if this track comes from Spotify.
+    pub fn spotify_cover_url(&self) -> Option<&str> {
+        (self.is_spotify() && !self.filename.is_empty()).then_some(self.filename.as_str())
+    }
     /// Shown in the music lists, counts and search: available, not part of
     /// an audiobook and not a film (books and videos have their own places).
     pub fn is_music(&self) -> bool {
@@ -542,6 +560,29 @@ impl Track {
             album: station.summary(),
             codec: station.codec.clone(),
             bitrate: u64::from(station.bitrate) * 1000,
+            online: true,
+            ..Default::default()
+        }
+    }
+    /// Construct a unified queue `Track` from a Spotify track metadata item.
+    pub fn from_spotify(item: &SpotifyTrack) -> Self {
+        Self {
+            id: spotify_track_id(&item.uri),
+            source_id: SPOTIFY_SOURCE.into(),
+            path: PathBuf::from(&item.uri),
+            filename: item.cover_url.clone(),
+            title: item.title.clone(),
+            artist: item.artist.clone(),
+            album: item.album.clone(),
+            album_artist: item.artist.clone(),
+            track: item.track_number,
+            disc: item.disc_number,
+            duration_ms: item.duration_ms,
+            codec: "spotify".into(),
+            sample_rate: 44_100,
+            channels: 2,
+            bitrate: 320_000,
+            artwork: !item.cover_url.is_empty(),
             online: true,
             ..Default::default()
         }
@@ -1003,6 +1044,12 @@ pub struct Settings {
     pub lastfm_scrobble: bool,
     #[serde(default = "default_true")]
     pub lastfm_now_playing: bool,
+    /// Native Spotify streaming integration (Settings > Spotify). Off by
+    /// default so offline local playback never starts streaming workers.
+    #[serde(default)]
+    pub spotify_enabled: bool,
+    #[serde(default)]
+    pub spotify_album_focus: String,
     /// The one-time "Set Up Internal Storage?" question was shown.
     #[serde(default)]
     pub internal_setup_asked: bool,
@@ -1360,6 +1407,8 @@ impl Default for Settings {
             scrobble_log: false,
             lastfm_scrobble: true,
             lastfm_now_playing: true,
+            spotify_enabled: false,
+            spotify_album_focus: String::new(),
             internal_setup_asked: false,
             update_notifications: false,
             whats_new_after_update: false,
@@ -1609,6 +1658,7 @@ pub enum Effect {
     WifiDisconnect,
     StopPlayback,
     Radio(RadioRequest),
+    Spotify(Box<SpotifyRequest>),
     Playlist(Box<PlaylistRequest>),
     LastFm(LastFmRequest),
     SetScrobbleLog(bool),

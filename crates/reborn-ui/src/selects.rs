@@ -339,6 +339,7 @@ impl Ui {
             "lastfm_cancel" => Effect::LastFm(reborn_core::LastFmRequest::Cancel),
             "lastfm_send" => Effect::LastFm(reborn_core::LastFmRequest::SendNow),
             "lastfm_disconnect" => Effect::LastFm(reborn_core::LastFmRequest::Disconnect),
+            k if k.starts_with("sp:") => crate::spotify::select(self, m, k),
             "lastfm_password" => {
                 self.keyboard = Some(keyboard::Keyboard::new(keyboard::Purpose::LastFmUser, ""));
                 Effect::None

@@ -72,6 +72,8 @@ pub fn albums(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interacti
     let offset = |i: usize| (first + i) as f32 - pos;
     // Far covers first, the centre last.
     order.sort_by(|a, b| offset(*b).abs().total_cmp(&offset(*a).abs()));
+    // Draw back to front, but schedule missing thumbnails centre first.
+    let mut requests = Vec::new();
     let mut focus_quad = None;
     for i in order {
         let row = &rows[i];
@@ -91,16 +93,31 @@ pub fn albums(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interacti
         let a = (255. * fade).round() as u8;
         let art = row.art.and_then(|a| tracks.get(a).map(|t| (a, t)));
         let key = art.map(|(_, t)| art_key(t));
-        let tex = match (art, key) {
-            (Some(_), Some(k)) if index == focus && ui.collection_art.get() == Some(k) => {
+        let tex = if let Some(url) = crate::spotify::cover(ui, &row.key) {
+            let k = reborn_core::logo_key(url);
+            if index == focus && ui.collection_art.get() == Some(k) {
                 Some(Tex::CollectionArt)
-            }
-            (Some(_), Some(k)) if ui.thumb_resident(k) => Some(Tex::Thumb(k)),
-            (Some((at, _)), Some(k)) => {
-                ui.want_thumb(k, at);
+            } else if ui.thumb_resident(k) {
+                if index == focus && !ui.flow.borrow().moving() {
+                    ui.cover_request.set(Some((k, index)));
+                }
+                Some(Tex::Thumb(k))
+            } else {
+                requests.push((k, Some(url), 0));
                 None
             }
-            _ => None,
+        } else {
+            match (art, key) {
+                (Some(_), Some(k)) if index == focus && ui.collection_art.get() == Some(k) => {
+                    Some(Tex::CollectionArt)
+                }
+                (Some(_), Some(k)) if ui.thumb_resident(k) => Some(Tex::Thumb(k)),
+                (Some((at, _)), Some(k)) => {
+                    requests.push((k, None, at));
+                    None
+                }
+                _ => None,
+            }
         };
         // The skin's pictures for Play All, Shuffle All (Y2Reborn #290) and a missing cover
         // (Y2Reborn #289), turned and dimmed like a cover.
@@ -134,6 +151,13 @@ pub fn albums(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interacti
         c.draw.push(warp(tex, src, corners, [tint; 4]));
         if index == focus {
             focus_quad = Some(at);
+        }
+    }
+    for (k, url, at) in requests.into_iter().rev() {
+        if let Some(url) = url {
+            ui.want_logo(k, url);
+        } else {
+            ui.want_thumb(k, at);
         }
     }
     // The reflections melt into the background above the titles.
@@ -198,6 +222,19 @@ pub(crate) fn captions(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Option<[Strin
         .navigation
         .focus
         .min(ui.row_count(m, tracks).saturating_sub(1));
+    if m.screen == Screen::SpotifyAlbums {
+        let a = ui.spotify_albums.get(focus)?;
+        let year = if a.year > 0 {
+            format!("{} · ", a.year)
+        } else {
+            String::new()
+        };
+        return Some([
+            a.name.clone(),
+            a.artist.clone(),
+            format!("{year}{} tracks", a.total_tracks),
+        ]);
+    }
     let row = ui.row_at(m, tracks, focus)?;
     let album = row.key.starts_with("album:");
     let artist = match row.art.and_then(|i| tracks.get(i)) {

@@ -20,6 +20,7 @@ mod scrobbling;
 mod share;
 mod skins;
 mod sleep_timer;
+mod spotify;
 mod video;
 mod views;
 mod volume;
@@ -147,6 +148,8 @@ struct LogoFetcher {
     /// (key, a logo file is on disk now).
     done: std::sync::mpsc::Receiver<(u64, bool)>,
     pending: std::collections::HashSet<u64>,
+    visible: std::collections::VecDeque<(u64, String)>,
+    playing: Option<(u64, String)>,
     settled: std::collections::HashSet<u64>,
 }
 impl LogoFetcher {
@@ -171,12 +174,37 @@ impl LogoFetcher {
             requests,
             done,
             pending: Default::default(),
+            visible: Default::default(),
+            playing: None,
             settled: Default::default(),
         })
     }
     fn want(&mut self, key: u64, url: &str) {
-        if !self.settled.contains(&key) && self.pending.len() < 64 && self.pending.insert(key) {
-            let _ = self.requests.send((key, url.to_owned()));
+        if !self.settled.contains(&key) && !self.pending.contains(&key) {
+            self.playing = Some((key, url.to_owned()));
+            self.dispatch();
+        }
+    }
+    // Keep just one request in the channel. Everything else can be replaced
+    // immediately when the wheel moves, even during a slow download.
+    fn replace_visible(&mut self, visible: Vec<(u64, String)>) {
+        self.visible = visible
+            .into_iter()
+            .filter(|(k, _)| !self.pending.contains(k))
+            .collect();
+    }
+    fn dispatch(&mut self) {
+        while self.pending.is_empty() {
+            let Some((key, url)) = self.playing.take().or_else(|| self.visible.pop_front()) else {
+                break;
+            };
+            if self.settled.contains(&key) {
+                continue;
+            }
+            self.visible.retain(|(k, _)| *k != key);
+            if self.requests.send((key, url)).is_ok() {
+                self.pending.insert(key);
+            }
         }
     }
     /// No usable logo behind this key (none to fetch, or it did not decode).
@@ -294,6 +322,7 @@ struct Runtime {
     /// A jack change still to act on: it waits while an output start is
     /// pending (a reconfiguration takes one change at a time).
     jack_pending: Option<bool>,
+    jack_resume: Option<(reborn_core::QueueEntryId, i64)>,
     /// The Bluetooth headphones just lost; they usually return (F51).
     lost_peer: Option<LostPeer>,
     /// The listener switched Bluetooth off (Settings, the Quick Menu, a button or rebornctl), until
@@ -317,6 +346,7 @@ struct Runtime {
     boot_fade: u8,
     thumbs: Option<artwork::Worker>,
     playback: playback::Playback,
+    spotify: spotify::SpotifyController,
     log: Observer,
     db: Database,
     scanner: Scanner,
@@ -994,10 +1024,16 @@ fn wheel_clicks(
 fn haptic_tick(
     motor: &mut Option<reborn_platform::haptics::Motor>,
     strength: reborn_core::Haptics,
+    wheel: bool,
     log: &Observer,
 ) {
     if let Some(m) = motor {
-        if let Err(e) = m.tick(strength, Instant::now()) {
+        let result = if wheel {
+            m.wheel_tick(strength, Instant::now())
+        } else {
+            m.tick(strength, Instant::now())
+        };
+        if let Err(e) = result {
             log.emit(
                 Level::Warn,
                 "input",

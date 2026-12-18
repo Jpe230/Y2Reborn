@@ -32,6 +32,7 @@ mod playlists_ui;
 pub mod qr;
 mod quick_menu;
 mod reorder;
+pub(crate) mod spotify;
 pub use playlists_ui::{is_favorites as playlists_is_favorites, PlaylistsView};
 mod actions;
 mod context_menus;
@@ -487,6 +488,17 @@ pub struct Ui {
     pub notice_until: Option<Instant>,
     pub wifi: WifiView,
     pub bluetooth: BluetoothView,
+    pub spotify_status: reborn_core::SpotifyStatus,
+    pub spotify_tracks: Vec<reborn_core::SpotifyTrack>,
+    pub spotify_tracks_title: String,
+    pub spotify_albums: Vec<reborn_core::SpotifyAlbum>,
+    pub spotify_playlists: Vec<reborn_core::SpotifyPlaylist>,
+    pub spotify_artists: Vec<reborn_core::SpotifyArtist>,
+    pub spotify_search: reborn_core::SpotifySearchResults,
+    pub spotify_shuffle_pending: bool,
+    pub spotify_page_failed: bool,
+    pub spotify_more: bool,
+    pub spotify_loading: bool,
     pub radio: RadioView,
     pub lastfm: LastFmView,
     pub share: ShareView,
@@ -572,6 +584,7 @@ pub struct Ui {
     covers_missing: HashSet<u64>,
     wanted: RefCell<Vec<(u64, usize)>>,
     /// Station logos the last frame wanted: thumbnail key and logo address.
+    artwork_frame: std::cell::Cell<bool>,
     wanted_logos: RefCell<Vec<(u64, String)>>,
     counts: RefCell<CountsCache>,
     /// Whether the library holds a book and a film, looked for once per library: Home asks on
@@ -636,6 +649,8 @@ pub struct Ui {
     battery_seen: Option<u8>,
     /// Work that shows a spinner runs (a scan, a Bluetooth request, a download).
     spinning: bool,
+    pub artwork_loading: bool,
+    loading_bar_drawn: std::cell::Cell<bool>,
     /// The frame last drawn shows a spinner: it asked `spin_phase` or `download_fill`. While
     /// `spinning`, only such a frame asks for the next; Home or a list on screen during a scan
     /// is no longer drawn again about 29 times a second.
@@ -778,6 +793,8 @@ fn route(key: &str) -> Option<Screen> {
         "diagnostics" => Screen::Diagnostics,
         "radio" => Screen::Radio,
         "lastfm" => Screen::LastFm,
+        "spotify" => Screen::Spotify,
+        "spotify_settings" => Screen::SpotifySettings,
         "error_reports" => Screen::ErrorReports,
         _ => return None,
     })

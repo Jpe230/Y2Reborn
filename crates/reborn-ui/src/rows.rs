@@ -29,6 +29,16 @@ impl Ui {
             }
             return rows;
         }
+        if current.is_spotify() {
+            return vec![
+                Item::new("Up Next", "show_queue"),
+                Item::new("Sleep Timer", "sleep_timer").with_secondary(sleep_label(m, false)),
+                Item::new("Shuffle", "toggle_shuffle")
+                    .with_secondary(m.settings.shuffle_mode().label()),
+                Item::new("Repeat", "cycle_repeat").with_secondary(repeat_label(m.settings.repeat)),
+                Item::new("Go to Album", "go_album"),
+            ];
+        }
         // A book: its chapters; shuffle and repeat do not apply to it.
         if let Some((book, _)) = m.book_part() {
             return playing_book_rows(m, book);
@@ -150,7 +160,11 @@ impl Ui {
             .collect()
     }
     pub(crate) fn row_count(&self, m: &AppModel, tracks: &[Track]) -> usize {
-        if Self::is_catalog(m.screen) {
+        if m.screen == Screen::SpotifyAlbums {
+            self.spotify_albums.len()
+        } else if m.screen == Screen::SpotifyTracks {
+            crate::spotify::track_count(self)
+        } else if Self::is_catalog(m.screen) {
             let mut c = self.catalog.borrow_mut();
             self.ensure_catalog(&mut c, m, tracks);
             c.rows.len()
@@ -175,6 +189,7 @@ impl Ui {
                 Screen::Queue
                     | Screen::Playlists
                     | Screen::Playlist
+                    | Screen::SpotifyTracks
                     | Screen::RadioStations
                     | Screen::TimeZone
                     | Screen::Audiobooks
@@ -210,7 +225,11 @@ impl Ui {
         tracks: &[Track],
         index: usize,
     ) -> Option<Item> {
-        if Self::is_catalog(m.screen) {
+        if m.screen == Screen::SpotifyAlbums {
+            crate::spotify::album_row(self, index)
+        } else if m.screen == Screen::SpotifyTracks {
+            crate::spotify::track_row(self, index)
+        } else if Self::is_catalog(m.screen) {
             self.track_rows_page(m, tracks, index, 1).pop()
         } else if m.screen == Screen::Queue {
             self.up_next_item(m, tracks, &self.up_next(m, tracks), index)
@@ -231,7 +250,12 @@ impl Ui {
         offset: usize,
         count: usize,
     ) -> Vec<Item> {
-        if Self::is_catalog(m.screen) || m.screen == Screen::Queue {
+        if Self::is_catalog(m.screen)
+            || matches!(
+                m.screen,
+                Screen::Queue | Screen::SpotifyTracks | Screen::SpotifyAlbums
+            )
+        {
             (offset..offset + count)
                 .filter_map(|i| self.row_at(m, tracks, i))
                 .collect()
@@ -335,6 +359,13 @@ impl Ui {
                 .and_then(|target| self.row_at(m, tracks, target).map(|item| item.key))
         });
         let key = selected_key.as_deref();
+        if key.is_some_and(|k| k.starts_with("sp:play:") || k.starts_with("sp:splay:")) {
+            return vec![
+                Item::new("Play Next", "play_next"),
+                Item::new("Add to Queue", "add_queue"),
+                Item::new("Go to Album", "go_album"),
+            ];
+        }
         if key == Some("selection") {
             return self.selection_menu(m);
         }
@@ -407,7 +438,17 @@ impl Ui {
                     Item::new("Station Info", "radio_info"),
                 ]
             }
-            Screen::Queue => self.up_next_menu(m, key),
+            Screen::Queue => {
+                let mut rows = self.up_next_menu(m, key);
+                if self
+                    .queue_target(m, key)
+                    .and_then(|i| m.queue.get(i))
+                    .is_some_and(Track::is_spotify)
+                {
+                    rows.retain(|r| r.key != "go_artist");
+                }
+                rows
+            }
             Screen::Bluetooth => self.bluetooth_menu(m, key),
             Screen::Wifi => {
                 let Some(id) = key.and_then(|k| k.strip_prefix("saved:")) else {

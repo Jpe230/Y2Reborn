@@ -21,3 +21,27 @@ fn a_failed_logo_is_never_asked_for_again() {
     assert!(fetcher.pending.is_empty(), "never sent again");
     let _ = std::fs::remove_dir_all(cache);
 }
+
+#[test]
+fn logo_queue_replaces_passed_covers_before_next_download() {
+    let (requests, queue) = std::sync::mpsc::channel();
+    let (finished, done) = std::sync::mpsc::channel();
+    let mut f = LogoFetcher {
+        requests,
+        done,
+        pending: Default::default(),
+        visible: Default::default(),
+        playing: None,
+        settled: Default::default(),
+    };
+    f.replace_visible(vec![(1, "first".into()), (2, "obsolete".into())]);
+    f.dispatch();
+    assert_eq!(queue.try_recv().ok().map(|v| v.0), Some(1));
+    f.replace_visible(vec![(90, "center".into()), (91, "side".into())]);
+    f.dispatch();
+    assert!(queue.try_recv().is_err());
+    assert!(finished.send((1, true)).is_ok());
+    assert_eq!(f.finished(), 1);
+    f.dispatch();
+    assert_eq!(queue.try_recv().ok().map(|v| v.0), Some(90));
+}

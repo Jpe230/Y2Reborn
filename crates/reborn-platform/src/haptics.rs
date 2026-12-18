@@ -61,7 +61,7 @@ pub fn device() -> Option<PathBuf> {
 pub struct Motor {
     file: File,
     /// The uploaded effect and the strength it was uploaded with.
-    effect: Option<(i16, Haptics)>,
+    effect: Option<(i16, Haptics, u16)>,
     last: Option<Instant>,
 }
 
@@ -83,12 +83,25 @@ impl Motor {
     /// Play one tick at `strength`. Returns whether it played: off, or too
     /// soon after the previous tick, plays nothing.
     pub fn tick(&mut self, strength: Haptics, now: Instant) -> io::Result<bool> {
+        self.pulse(strength, now, TICK_MS)
+    }
+
+    /// Give each scroll detent a short pulse, with a quiet gap on fast spins.
+    pub fn wheel_tick(&mut self, strength: Haptics, now: Instant) -> io::Result<bool> {
+        self.pulse(
+            strength,
+            now,
+            if strength == Haptics::Strong { 50 } else { 30 },
+        )
+    }
+
+    fn pulse(&mut self, strength: Haptics, now: Instant, length: u16) -> io::Result<bool> {
         if magnitude(strength).is_none() || !due(self.last, now) {
             return Ok(false);
         }
         let id = match self.effect {
-            Some((id, uploaded)) if uploaded == strength => id,
-            other => self.upload(other.map(|(id, _)| id), strength)?,
+            Some((id, uploaded, ms)) if uploaded == strength && ms == length => id,
+            other => self.upload(other.map(|(id, ..)| id), strength, length)?,
         };
         // SAFETY: input_event is plain data; all-zero is a valid value.
         let mut event: libc::input_event = unsafe { std::mem::zeroed() };
@@ -108,13 +121,13 @@ impl Motor {
     }
 
     /// Upload the rumble (a new one, or replace `id`) and return its id.
-    fn upload(&mut self, id: Option<i16>, strength: Haptics) -> io::Result<i16> {
+    fn upload(&mut self, id: Option<i16>, strength: Haptics, length: u16) -> io::Result<i16> {
         let strong = magnitude(strength).unwrap_or(0);
         // SAFETY: ff_effect is plain data; all-zero is a valid value.
         let mut effect: libc::ff_effect = unsafe { std::mem::zeroed() };
         effect.type_ = FF_RUMBLE;
         effect.id = id.unwrap_or(-1);
-        effect.replay.length = TICK_MS;
+        effect.replay.length = length;
         // ff_rumble_effect { strong_magnitude, weak_magnitude } opens the union.
         effect.u[0] = u32::from(strong) as _;
         // SAFETY: EVIOCSFF reads and updates exactly one ff_effect.
@@ -129,7 +142,7 @@ impl Motor {
             self.effect = None;
             return Err(io::Error::last_os_error());
         }
-        self.effect = Some((effect.id, strength));
+        self.effect = Some((effect.id, strength, length));
         Ok(effect.id)
     }
 }

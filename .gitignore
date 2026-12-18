@@ -3,3 +3,16 @@
 /.cache/
 *.tmp
 __pycache__/
+
+# Owner-only Spotify and development material
+spotify_keys
+spotify-auth.json*
+.env
+.env.*
+**/.ssh/
+**/authorized_keys
+**/y2_dev_ed25519*
+**/soloist_release*.tar.gz
+**/libpulse*.so*
+*.img
+**/Y2Reborn-*-private.zip

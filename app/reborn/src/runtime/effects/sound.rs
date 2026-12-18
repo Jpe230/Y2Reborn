@@ -142,7 +142,19 @@ impl Runtime {
         // The amplifier takes a new level only when it powers up:
         // restart wired playback (a higher level fades in); a held
         // pause gives its stream back, so Play starts a new one.
-        if matches!(self.model.output, AudioOutput::Wired) {
+        if matches!(self.model.output, AudioOutput::Wired)
+            && self.model.current().is_some_and(Track::is_spotify)
+        {
+            if matches!(
+                self.model.playback,
+                PlaybackState::Playing | PlaybackState::Buffering
+            ) {
+                self.open_spotify_sink()?;
+            } else {
+                self.release_hold();
+            }
+            self.checkpoint();
+        } else if matches!(self.model.output, AudioOutput::Wired) {
             self.reload_dsp()?;
         } else {
             self.checkpoint();
@@ -177,7 +189,8 @@ impl Runtime {
         if matches!(
             self.model.playback,
             PlaybackState::Playing | PlaybackState::Buffering
-        ) {
+        ) && !self.model.current().is_some_and(Track::is_spotify)
+        {
             self.load()?;
         }
         self.checkpoint();
@@ -190,7 +203,8 @@ impl Runtime {
         if matches!(
             self.model.playback,
             PlaybackState::Playing | PlaybackState::Buffering
-        ) {
+        ) && !self.model.current().is_some_and(Track::is_spotify)
+        {
             self.load()?;
         }
         self.checkpoint();
@@ -229,7 +243,11 @@ impl Runtime {
             PlaybackState::Playing | PlaybackState::Buffering
         ) && self.model.speaker_active != self.speaker_route()
         {
-            self.load()?;
+            if self.model.current().is_some_and(Track::is_spotify) {
+                self.open_spotify_sink()?;
+            } else {
+                self.load()?;
+            }
         } else if self.model.playback == PlaybackState::Stopped {
             self.model.speaker_active = self.speaker_route();
         }

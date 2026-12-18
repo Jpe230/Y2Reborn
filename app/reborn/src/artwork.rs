@@ -229,7 +229,7 @@ impl Worker {
         let queue = jobs
             .into_iter()
             .filter(|job| {
-                !self.failed.contains(&job.thumb)
+                self.needs_thumbnail(job.thumb)
                     && Some(job.thumb) != current
                     && !shared.unread.contains_key(&(job.thumb, false))
             })
@@ -278,6 +278,9 @@ impl Worker {
         }
     }
     // Used by the player; the benchmark build shares this file without them.
+    pub fn needs_thumbnail(&self, key: u64) -> bool {
+        !self.failed.contains(&key)
+    }
     #[allow(dead_code)]
     pub fn record_failure(&mut self, thumb: u64) {
         if self.failed.len() < 4096 {

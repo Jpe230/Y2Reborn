@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Spotify · Y2Reborn</title>
+<style>
+:root{color-scheme:dark;font:16px/1.48 system-ui,sans-serif;color:#fafafa;background:#0c0d10}
+*{box-sizing:border-box}body{margin:0;display:grid;min-height:100svh;place-items:center}
+main{width:min(88%,26rem);padding:2rem 0}
+header{display:flex;justify-content:space-between;align-items:center;color:#bcc2cc;font-size:.85rem}
+header b{color:white;font-size:1.1rem;letter-spacing:-.04em}
+i{display:inline-block;width:.5rem;height:.5rem;border-radius:50%;background:#73eca4;margin-right:.45rem}
+h1{font-size:2.1rem;letter-spacing:-.045em;line-height:1.12;margin:1.3rem 0 .6rem}
+p{color:#bbc1cb;margin:.7rem 0 1.5rem}
+.wheel{height:76px;width:76px;border:19px solid #33363e;border-radius:50%;background:#181a1f;margin:2.8rem 0 0;position:relative}
+.wheel:before{content:'';position:absolute;top:-14px;left:13px;width:12px;height:3px;background:#73eca4;border-radius:2px}
+label,summary{display:block;font-weight:600;margin-top:1rem}summary{cursor:pointer;color:#bbc1cb;font-size:.9rem}summary:before{content:'+  '}details[open] summary:before{content:'−  '}
+input,button,a{display:block;font:inherit;color:inherit;padding:.9rem 1rem;border:1px solid #393c44;border-radius:14px;background:#1c1e24;width:100%;margin-top:.45rem}
+button,a{background:#73eca4;border:0;font-weight:700;color:#071f11;cursor:pointer;margin-top:1.4rem;text-align:center;text-decoration:none}
+:focus-visible{outline:3px solid #97ceff;outline-offset:3px}
+small{display:block;color:#aab1bc;margin-top:.65rem;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+</style>
+<main>
+<header><b>Y2Reborn</b><span><i></i>Spotify</span></header>
+<div class="wheel"></div>
+<h1>@@TITLE@@</h1>
+<p>@@TEXT@@</p>
+<section @@FORM@@>
+<form id="setup" method="post" action="configure" autocomplete="off">
+<details @@OPEN@@>
+<summary>Connection settings</summary>
+<small>Use your own Spotify developer account on trusted private Wi-Fi. Never enter a client secret, password or access token.</small>
+<label>Web API client ID<input name="client_id" @@CLIENT@@ autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<label>Soloist API key<input name="soloist_api_key" @@KEY@@ type="password" autocomplete="new-password"></label>
+<small>The key goes to your player over local HTTP. Saved values stay hidden. Leave saved fields blank to reuse them.</small>
+<label>Return page<input name="redirect_uri" value="@@URI@@" placeholder="https://your-project.pages.dev/" autocomplete="off" required></label>
+<small>Enter the HTTPS address you registered with Spotify. Your Y2 remembers it after sign-in.</small>
+</details>
+<button>Continue with Spotify</button>
+<small>Approve access in this tab. Your player will update automatically.</small>
+</form>
+<details><summary>Manual sign-in</summary>
+<p>Use the original loopback redirect if you haven’t set up a return page.</p>
+<small>Fill in both keys above. Register <b>@@LOOP@@</b> with your Spotify app. Approve in the new tab and copy the full address from its address bar, even if the page cannot load.</small>
+<button form="setup" formtarget="_blank" formnovalidate name="manual" value="1">Open Spotify in a new tab</button>
+<form action="callback" method="post"><label>Return address<input name="callback_url" autocomplete="off" required></label><button>Finish sign-in</button></form>
+</details>
+</section>
+<a href="./" @@RETRY@@>Try again</a>
+</main>
+<script>
+if (location.hash && document.querySelector('section:not([hidden])')) {
+ const data = new URLSearchParams(location.hash.slice(1))
+ history.replaceState(null, '', location.pathname)
+ if (data.has('state') && (data.has('code') || data.has('error'))) {
+   document.querySelector('section').hidden = true
+   document.querySelector('h1').textContent = 'Connecting…'
+   document.querySelector('p').textContent = 'Your Y2 is finishing sign-in.'
+   const form = document.querySelector('form[action="callback"]')
+   form.elements.callback_url.value = data.toString()
+   form.submit()
+ }
+}
+</script>
+</html>

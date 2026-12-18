@@ -228,8 +228,8 @@ const HELP: &[Help] = &[
     ),
     help(
         "choose:haptics",
-        "A short buzz on each button press.",
-        "Haptics lets the player buzz briefly when you press a button, so you feel each press. \
+        "Feedback for buttons and the scroll wheel.",
+        "Feel a tick on button presses and a shorter pulse when scrolling with the screen on. \
          It costs a little battery.",
     ),
     help(
@@ -326,6 +326,11 @@ const HELP: &[Help] = &[
     help(
         "lastfm",
         "Send what you listen to to your Last.fm profile.",
+        "",
+    ),
+    help(
+        "spotify_settings",
+        "Sign in and stream Spotify music directly on the player.",
         "",
     ),
     // ------------------------------------------------------------------ System

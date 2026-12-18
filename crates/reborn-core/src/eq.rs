@@ -186,7 +186,7 @@ pub fn sanitize_stored(profile: &mut Option<EqProfile>, on: &mut bool) {
 }
 
 /// Biquad coefficients (b0, b1, b2, a0, a1, a2), as FFmpeg's af_biquads.
-fn coefficients(band: &EqBand, rate: f64) -> [f64; 6] {
+pub fn coefficients(band: &EqBand, rate: f64) -> [f64; 6] {
     let a = 10f64.powf(f64::from(band.gain_db) / 40.0);
     let w0 = 2.0 * std::f64::consts::PI * f64::from(band.frequency_hz) / rate;
     let (sin, cos) = w0.sin_cos();
