@@ -1,7 +1,7 @@
 # Spotify on the Y2 development image
 
 The optional integration needs the ARMv7 reborn executable at `/usr/bin/reborn`,
-Soloist v2.0.0 for linux/arm at `/usr/libexec/soloist`, curl with CA certificates,
+the verified user-installed ARM32 engine at `/data/reborn/state/spotify-engine/soloist`, curl with CA certificates,
 and the private `libpulse.so.0` built by `crates/reborn-audio/shim/Makefile` at
 `/usr/lib/reborn/libpulse.so.0`. Keep the existing media bridge in that directory.
 Stage the shim privately so other programs keep their system audio libraries.
@@ -11,8 +11,10 @@ First sign-in writes the owner’s credentials under /data/reborn/state with mod
 Use the temporary setup portal on a trusted LAN and close it after sign-in.
 See [phone sign-in](../tools/spotify-pages.md) for the QR screen and HTTPS return page.
 
-Use [the preview guide](../tools/spotify-pages/guide.html) for the private upgrade.
-Only share the builder kit. Never distribute Soloist or the generated system image.
+The phone wizard streams the original archive into private storage, checks SHA-256
+before extraction, and verifies the executable before an atomic replacement. Only
+reviewed archive and binary pairs in `installer.rs` are accepted. The previous
+executable is retained locally. New Spotify builds require review before installation.
 See [the release checklist](../tools/spotify-release/README.md).
 
 Check `rebornctl status` before and after a screen blank. Compare audio_xruns,
@@ -42,8 +44,6 @@ the local file decoder.
 
 ## Headphone checks
 
-On a provisioned device, `bash ../dev-flash/deploy_reborn_only.sh DEVICE_IP`
-checksums the executable and keeps the previous one at /usr/bin/reborn.previous-dev.
 Check the jack with `rebornctl jack`. Inserting headphones during Spotify speaker
 playback should change only the sink. Unplug during a song and compare two
 `rebornctl status` samples. The position should stay fixed. Reconnect and verify

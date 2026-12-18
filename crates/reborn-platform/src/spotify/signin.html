@@ -21,46 +21,120 @@ button,a{background:#73eca4;border:0;font-weight:700;color:#071f11;cursor:pointe
 :focus-visible{outline:3px solid #97ceff;outline-offset:3px}
 small{display:block;color:#aab1bc;margin-top:.65rem;overflow-wrap:anywhere}
 [hidden]{display:none!important}
+progress{width:100%;accent-color:#73eca4} .alt,button[type=button].alt{background:#262931;color:white}button:disabled{opacity:.5}fieldset{padding:0;border:0;min-width:0;margin:1rem 0}legend{font-size:1.22rem;font-weight:700}#uri{display:block;overflow-wrap:anywhere;color:#73eca4} .wheel{margin-top:1rem}input[type=file]{padding:.65rem}
 </style>
 <main>
 <header><b>Y2Reborn</b><span><i></i>Spotify</span></header>
 <div class="wheel"></div>
 <h1>@@TITLE@@</h1>
 <p>@@TEXT@@</p>
-<section @@FORM@@>
+<section data-ready="@@INSTALLED@@">
+<progress max="3" value="1" aria-label="Setup progress"></progress>
+<small id="step"></small>
 <form id="setup" method="post" action="configure" autocomplete="off">
-<details @@OPEN@@>
-<summary>Connection settings</summary>
-<small>Use your own Spotify developer account on trusted private Wi-Fi. Never enter a client secret, password or access token.</small>
-<label>Web API client ID<input name="client_id" @@CLIENT@@ autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<fieldset>
+<legend>Install Soloist</legend>
+<small id="engine">Spotify Premium is required. Download Linux ARMv7 / ARM32 from Spotify, then select the original .tar.gz file here. Leave it compressed.</small>
+<a class="alt" href="https://developer.spotify.com/personal/documentation/soloist/reference/downloads-and-updates" target="_blank" rel="noopener noreferrer">Get Soloist from Spotify ↗</a>
+<label>Linux ARM32 archive<input type="file" id="archive"></label>
+<small id="status" role="status"></small>
+<button type="button" id="next" disabled>Continue</button>
+</fieldset>
+<fieldset hidden>
+<legend>Enable playback</legend>
+<small>Use your Premium account. Generate your personal Soloist key and paste it below. Leave saved fields blank to reuse them.</small>
+<a class="alt" href="https://developer.spotify.com/dashboard/soloist" target="_blank" rel="noopener noreferrer">Create a Soloist key ↗</a>
 <label>Soloist API key<input name="soloist_api_key" @@KEY@@ type="password" autocomplete="new-password"></label>
-<small>The key goes to your player over local HTTP. Saved values stay hidden. Leave saved fields blank to reuse them.</small>
-<label>Return page<input name="redirect_uri" value="@@URI@@" placeholder="https://your-project.pages.dev/" autocomplete="off" required></label>
-<small>Enter the HTTPS address you registered with Spotify. Your Y2 remembers it after sign-in.</small>
+<button type="button" id="library">Add library browsing</button>
+<button class="alt" name="quick" value="1" formnovalidate>Use Spotify Connect only</button>
+<button class="alt" type="button" data-back>Manage Soloist</button>
+</fieldset>
+<fieldset hidden>
+<legend>Connect your library</legend>
+<small>Create a personal Web API app. Register the exact redirect below, including the final slash. Copy the Client ID here. Never enter a client secret.</small>
+<code id="uri"></code>
+<details><summary>Use your own HTTPS callback</summary>
+<label>Return page<input name="redirect_uri" value="@@URI@@" type="url" required autocomplete="off"></label>
+<small>Host the return page on your own HTTPS site. Your Y2 remembers it after sign-in.</small>
+<button type="button" id="reset" class="alt" data-default="@@DEFAULT@@">Restore GitHub Pages</button>
 </details>
+<a class="alt" href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Open Spotify Developers ↗</a>
+<label>Web API client ID<input name="client_id" @@CLIENT@@ autocomplete="off" autocapitalize="none" spellcheck="false"></label>
 <button>Continue with Spotify</button>
-<small>Approve access in this tab. Your player will update automatically.</small>
+<small>Approve in this tab. The return host receives the temporary code and state. This GitHub Pages callback stores no API keys or tokens.</small>
+<button class="alt" type="button" data-back>Back</button>
+</fieldset>
 </form>
-<details><summary>Manual sign-in</summary>
-<p>Use the original loopback redirect if you haven’t set up a return page.</p>
-<small>Fill in both keys above. Register <b>@@LOOP@@</b> with your Spotify app. Approve in the new tab and copy the full address from its address bar, even if the page cannot load.</small>
+<details id="manual" hidden><summary>Manual sign-in without hosting</summary>
+<small>Fill in the Client ID above. Register <b>@@LOOP@@</b> instead. Approve in the new tab, then copy its full address even if it cannot load.</small>
 <button form="setup" formtarget="_blank" formnovalidate name="manual" value="1">Open Spotify in a new tab</button>
 <form action="callback" method="post"><label>Return address<input name="callback_url" autocomplete="off" required></label><button>Finish sign-in</button></form>
 </details>
+<small>No API keys are stored by the project website. This temporary HTTP page sends your key directly to the Y2, which saves credentials locally. Use trusted private Wi-Fi only. Never share the QR code or return URL.</small>
 </section>
 <a href="./" @@RETRY@@>Try again</a>
 </main>
 <script>
-if (location.hash && document.querySelector('section:not([hidden])')) {
- const data = new URLSearchParams(location.hash.slice(1))
- history.replaceState(null, '', location.pathname)
- if (data.has('state') && (data.has('code') || data.has('error'))) {
-   document.querySelector('section').hidden = true
-   document.querySelector('h1').textContent = 'Connecting…'
-   document.querySelector('p').textContent = 'Your Y2 is finishing sign-in.'
-   const form = document.querySelector('form[action="callback"]')
-   form.elements.callback_url.value = data.toString()
-   form.submit()
+const section=document.querySelector('section')
+if(section){
+ const query=new URLSearchParams(location.hash.slice(1))
+ history.replaceState(null,'',location.pathname)
+ if(query.has('state') && (query.has('code') || query.has('error'))){
+   section.hidden=true
+   document.querySelector('h1').textContent='Connecting…'
+   document.querySelector('p').textContent='Your Y2 is finishing sign-in.'
+   const callback=document.querySelector('form[action="callback"]')
+   callback.elements.callback_url.value=query.toString()
+   callback.submit()
+ }else{
+   const byId=id=>document.getElementById(id)
+   const form=byId('setup'), fields=form.querySelectorAll('fieldset')
+   const uri=form.elements.redirect_uri, key=form.elements.soloist_api_key
+   const ready=section.dataset.ready==='yes'
+   function show(i){
+     fields.forEach((el,n)=>el.hidden=i!==n)
+     byId('manual').hidden=i!==2
+     byId('step').textContent='Step '+(i+1)+' of 3'
+     document.querySelector('progress').value=i+1
+     window.scrollTo(0,0)
+   }
+   byId('next').disabled=!ready
+   if(ready)byId('engine').textContent='Soloist is installed. Continue or install a newer official ARM32 archive. Updating restarts Spotify playback.'
+   show(ready?1:0)
+   byId('next').onclick=()=>show(1)
+   byId('library').onclick=()=>{if(key.reportValidity())show(2)}
+   form.querySelectorAll('[data-back]').forEach((el,i)=>el.onclick=()=>show(i))
+   function display(){byId('uri').textContent=uri.value}
+   byId('reset').onclick=()=>{uri.value=byId('reset').dataset.default;display()}
+   uri.oninput=display
+   uri.onchange=()=>{if(uri.value && !uri.value.endsWith('/'))uri.value+='/';display()}
+   display()
+   form.onsubmit=e=>{
+     if(!e.submitter || e.submitter.name==='quick' && fields[1].hidden){e.preventDefault();return}
+     if(!key.reportValidity()){e.preventDefault();show(1)}
+   }
+   form.onkeydown=e=>{if(e.key==='Enter' && e.target.tagName==='INPUT')e.preventDefault()}
+   byId('archive').onchange=e=>{
+     const file=e.target.files[0], status=byId('status')
+     if(!file)return
+     if(!file.size || file.size>24*1024*1024){status.textContent='Choose the original ARM32 .tar.gz file under 24 MB.';return}
+     const req=new XMLHttpRequest()
+     req.open('POST','install')
+     req.setRequestHeader('Content-Type','application/octet-stream')
+     req.timeout=150000
+     e.target.disabled=true
+     byId('next').disabled=true
+     req.upload.onprogress=p=>status.textContent=p.loaded===file.size?'Verifying checksums…':'Uploading '+Math.floor(100*p.loaded/file.size)+'%'
+     req.onloadend=()=>{
+       e.target.disabled=false
+       e.target.value=''
+       const ok=req.responseText==='installed'
+       byId('next').disabled=!(ok||ready)
+       status.textContent=ok?'Verified and installed.':req.responseText||'Upload failed. Check Wi-Fi and scan again.'
+       if(ok)show(1)
+     }
+     req.send(file)
+   }
  }
 }
 </script>

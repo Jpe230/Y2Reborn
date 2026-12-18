@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+const DEFAULT_RETURN: &str = "https://jpe230.github.io/Y2Reborn/callback/";
 const CURL: &str = "/usr/bin/curl";
 const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
 const AUTHORIZE_URL: &str = "https://accounts.spotify.com/authorize";
@@ -201,6 +202,7 @@ fn post_token_form(form_body: &str) -> Result<TokenResponse, String> {
 #[derive(Debug, Clone)]
 pub enum PortalEvent {
     AuthUpdated(StoredAuth),
+    EngineInstalled,
     Failed(String),
 }
 
@@ -219,6 +221,7 @@ struct PortalWorker {
     tx: SyncSender<PortalEvent>,
     save_path: PathBuf,
     auth: StoredAuth,
+    pending: Option<(String, String)>,
     verifier: String,
     state: String,
     redirect_uri: String,
@@ -250,6 +253,7 @@ impl AuthPortal {
             tx,
             save_path,
             auth,
+            pending: None,
             verifier: String::new(),
             state: String::new(),
             redirect_uri: String::new(),
@@ -326,6 +330,8 @@ impl PortalWorker {
             send_html(&mut stream, "Scan the sign-in code on your Y2.");
             return;
         }
+        let upload = method == "POST" && route == Some("install");
+        let mut upload_type = false;
         let mut content_len: usize = 0;
         let mut line = String::new();
         loop {
@@ -336,13 +342,37 @@ impl PortalWorker {
                 Ok(_) => {
                     if let Some((k, v)) = line.split_once(':') {
                         if k.trim().eq_ignore_ascii_case("content-length") {
-                            content_len = v.trim().parse().unwrap_or(0).min(8192);
+                            content_len = v.trim().parse().unwrap_or(0);
+                        } else if k.trim().eq_ignore_ascii_case("content-type") {
+                            upload_type = v.trim() == "application/octet-stream";
                         }
                     }
                 }
             }
         }
 
+        if upload {
+            if !upload_type || !(1..=super::installer::MAX_UPLOAD).contains(&content_len) {
+                send_html(&mut stream, "Choose an official ARM32 archive up to 24 MB.");
+                return;
+            }
+            reader.get_mut().set_limit(content_len as u64);
+            match super::installer::install(&mut reader, content_len, &self.save_path, &self.stop) {
+                Ok(()) => {
+                    let _ = self.tx.try_send(PortalEvent::EngineInstalled);
+                    send_html(&mut stream, "installed");
+                }
+                Err(e) if e.kind() == io::ErrorKind::InvalidData => send_html(
+                    &mut stream,
+                    "Unrecognized build. Check ARM32 or update the player.",
+                ),
+                Err(_) => send_html(&mut stream, "Check storage and Wi-Fi, then retry."),
+            }
+            return;
+        }
+        if content_len > 8192 {
+            return;
+        }
         if method == "POST" && route == Some("configure") {
             let mut body = vec![0; content_len];
             if reader.read_exact(&mut body).is_err() {
@@ -384,26 +414,21 @@ impl PortalWorker {
             return;
         }
 
-        let saved = return_page(&self.auth.return_page).unwrap_or_default();
+        let saved =
+            return_page(&self.auth.return_page).unwrap_or_else(|| DEFAULT_RETURN.to_owned());
+        let installed = super::soloist::resolve_soloist_binary(Some(&super::installer::binary(
+            &self.save_path,
+        )))
+        .is_some();
         let html = template(
-            "Sign in to Spotify",
-            "Connect your library to this player. Keep your phone and Y2 on the same Wi-Fi.",
+            "Set up Spotify",
+            "Keep your Y2 awake and on the same trusted Wi-Fi as this phone.",
         )
-        .replace("@@FORM@@", "")
+        .replace("@@INSTALLED@@", if installed { "yes" } else { "no" })
+        .replace("@@DEFAULT@@", DEFAULT_RETURN)
         .replace("@@RETRY@@", "hidden")
         .replace("@@URI@@", &saved)
         .replace("@@LOOP@@", &self.loopback())
-        .replace(
-            "@@OPEN@@",
-            if saved.is_empty()
-                || self.auth.client_id.is_empty()
-                || self.auth.soloist_api_key.is_empty()
-            {
-                "open"
-            } else {
-                ""
-            },
-        )
         .replace(
             "@@CLIENT@@",
             if self.auth.client_id.is_empty() {
@@ -429,7 +454,8 @@ impl PortalWorker {
         )
     }
     fn configure(&mut self, stream: &mut TcpStream, form: &str) -> Result<(), String> {
-        let mut uri = String::new();
+        let mut uri = DEFAULT_RETURN.to_owned();
+        let mut quick = false;
         let mut manual = false;
         let mut client = self.auth.client_id.clone();
         let mut key = self.auth.soloist_api_key.clone();
@@ -440,32 +466,41 @@ impl PortalWorker {
                 "soloist_api_key" if !input.is_empty() => key = input.to_owned(),
                 "redirect_uri" => uri = v,
                 "manual" => manual = input == "1",
+                "quick" => quick = input == "1",
                 _ => {}
             }
         }
-        if client.is_empty()
-            || !client.bytes().all(|b| b.is_ascii_alphanumeric())
+        if (!quick && (client.is_empty() || !client.bytes().all(|b| b.is_ascii_alphanumeric())))
             || key.is_empty()
             || key.chars().any(|c| c.is_control() || c.is_whitespace())
         {
             return Err("Missing or invalid owner credentials".into());
+        }
+        if quick {
+            // A previous, cancelled OAuth attempt must never replace saved library credentials.
+            let mut next = StoredAuth::load(&self.save_path);
+            next.soloist_api_key = key;
+            next.save(&self.save_path).map_err(|e| e.to_string())?;
+            result_page(
+                stream,
+                "Ready to pair",
+                "Select Y2Reborn in Spotify. Reopen setup to add library browsing.",
+                false,
+            );
+            let _ = self.tx.try_send(PortalEvent::AuthUpdated(next));
+            self.stop.store(true, Ordering::Release);
+            return Ok(());
         }
         let redirect = if manual {
             self.loopback()
         } else {
             return_page(&uri).ok_or("invalid return page")?
         };
-        self.auth.client_id = client;
-        self.auth.soloist_api_key = key;
+        self.pending = Some((client.clone(), key));
         self.verifier = random_urlsafe(48)?;
         self.state = random_urlsafe(24)?;
         self.redirect_uri = redirect;
-        let auth = build_authorize_url(
-            &self.auth.client_id,
-            &self.redirect_uri,
-            &self.state,
-            &self.verifier,
-        );
+        let auth = build_authorize_url(&client, &self.redirect_uri, &self.state, &self.verifier);
         if manual {
             send_redirect(stream, &auth);
         } else {
@@ -502,6 +537,9 @@ impl PortalWorker {
             return;
         }
         self.state.clear();
+        let Some((client, key)) = self.pending.take() else {
+            return;
+        };
         if !err.is_empty() {
             result_page(
                 stream,
@@ -512,6 +550,8 @@ impl PortalWorker {
             return;
         }
         let mut next = self.auth.clone();
+        next.client_id = client;
+        next.soloist_api_key = key;
         next.clear_tokens();
         if self.redirect_uri.starts_with("https://") {
             next.return_page = self.redirect_uri.clone();
@@ -563,14 +603,26 @@ fn result_page(stream: &mut TcpStream, title: &str, text: &str, retry: bool) {
     );
 }
 
-// Only an HTTPS origin. No credentials, paths, query parameters or fragments.
+// Preserve the case of project paths. Never accept credentials, queries or fragments.
 fn return_page(input: &str) -> Option<String> {
     let raw = input.trim();
-    let host = raw
-        .strip_prefix("https://")
-        .unwrap_or(raw)
-        .trim_end_matches('/')
-        .to_ascii_lowercase();
+    let address = raw.strip_prefix("https://").unwrap_or(raw);
+    let (domain, path) = address.split_once('/').unwrap_or((address, ""));
+    let path = path.strip_suffix('/').unwrap_or(path);
+    if path.len() > 256
+        || (!path.is_empty()
+            && (!raw.starts_with("https://")
+                || path.split('/').any(|part| {
+                    part.is_empty()
+                        || matches!(part, "." | "..")
+                        || !part
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+                })))
+    {
+        return None;
+    }
+    let host = domain.to_ascii_lowercase();
     if host.len() > 253
         || !host.contains('.')
         || !host.split('.').all(|part| {
@@ -583,7 +635,11 @@ fn return_page(input: &str) -> Option<String> {
     {
         return None;
     }
-    Some(format!("https://{host}/"))
+    Some(if path.is_empty() {
+        format!("https://{host}/")
+    } else {
+        format!("https://{host}/{path}/")
+    })
 }
 
 /// Build the Spotify OAuth 2.0 + PKCE (S256) authorization URL.
@@ -841,6 +897,41 @@ mod tests {
 mod portal_tests {
     use super::*;
     #[test]
+    fn connect_only_upload_and_pair_without_oauth() -> Result<(), Box<dyn std::error::Error>> {
+        let root = std::env::temp_dir().join(random_urlsafe(24)?);
+        std::fs::create_dir(&root)?;
+        let path = root.join("auth.json");
+        let portal = AuthPortal::start(0, "127.0.0.1", StoredAuth::default(), path.clone())?;
+        let route = portal.url.split('/').nth(3).unwrap();
+        let post = |endpoint: &str, body: &[u8]| -> io::Result<String> {
+            let mut stream = TcpStream::connect(("127.0.0.1", portal.port))?;
+            write!(
+                stream,
+                "POST /{route}/{endpoint} HTTP/1.1\r\n\
+                 Content-Type: application/octet-stream\r\nContent-Length: {}\r\n\r\n",
+                body.len()
+            )?;
+            stream.write_all(body)?;
+            let mut result = String::new();
+            stream.read_to_string(&mut result)?;
+            Ok(result)
+        };
+        assert!(post("install", b"junk")?.contains("Unrecognized build"));
+        if let Some(file) = std::env::var_os("Y2_TEST_SOLOIST_ARCHIVE") {
+            assert!(post("install", &std::fs::read(file)?)?.ends_with("installed"));
+        }
+        assert!(!path.exists());
+        let reply = post("configure", b"quick=1&soloist_api_key=demo-key")?;
+        assert!(reply.contains("Ready to pair") && !reply.contains("demo-key"));
+        let saved = StoredAuth::load(&path);
+        assert_eq!(saved.soloist_api_key, "demo-key");
+        assert!(!saved.has_web_tokens());
+        drop(portal);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
     fn spotify_blank_owner_both_paths_require_personal_credentials() -> Result<(), String> {
         let path = std::env::temp_dir().join(random_urlsafe(24)?);
         for mode in ["manual=1", "redirect_uri=example.pages.dev"] {
@@ -912,6 +1003,14 @@ mod portal_tests {
                 && !page.contains("dummy-key")
                 && !page.contains("@@")
         );
+        assert!(page.contains(DEFAULT_RETURN));
+        let default = request("configure", "client_id=demo")?;
+        assert!(default.contains(&format!("Location: {DEFAULT_RETURN}#player=")));
+        assert!(!default.contains("dummy-key"));
+        assert_eq!(
+            return_page("https://EXAMPLE.test/MyProject/SignIn").as_deref(),
+            Some("https://example.test/MyProject/SignIn/")
+        );
         let start = request("configure", "redirect_uri=example.pages.dev")?;
         assert!(start.contains("Location: https://example.pages.dev/#player="));
         assert!(start.contains("code_challenge_method%3DS256"));
@@ -929,6 +1028,10 @@ mod portal_tests {
         for bad in [
             "http://example.test",
             "example.test/path",
+            "https://host.test/../evil",
+            "https://host.test/bad?x=1",
+            "https://host.test//other",
+            "https://host.test/%2e%2e",
             "user@evil.test",
             "x.test?bad",
             "x.test#bad",

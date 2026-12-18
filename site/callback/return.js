@@ -2,10 +2,10 @@
 (() => {
   const heading = document.querySelector('h1')
   const hint = document.querySelector('#hint')
-  const root = location.origin + '/'
+  const root = new URL('./', location.href).href
   const start = new URLSearchParams(location.hash.slice(1))
   const reply = new URLSearchParams(location.search)
-  history.replaceState(null, '', '/')
+  history.replaceState(null, '', root)
   if (!start.has('authorize') && !reply.has('state')) {
     document.querySelector('#address').textContent = root
     document.querySelector('#guide').hidden = false

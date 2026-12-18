@@ -43,12 +43,23 @@ pub(crate) fn hub_page(ui: &Ui, m: &AppModel) -> Page {
             row("Spotify Settings", "spotify_settings", "").with_kind(RowKind::Chevron)
         ]);
     }
+    if !ui.spotify_status.web_api_signed_in {
+        let text = if ui.spotify_status.soloist_logged_in {
+            "Spotify Connect is ready. Add library access to browse albums and playlists here."
+        } else {
+            "Open Spotify Settings to pair your phone or connect your library."
+        };
+        return Page::hero("Spotify Connect", text).with_rows(vec![row(
+            "Spotify Settings",
+            "spotify_settings",
+            "",
+        )
+        .with_kind(RowKind::Chevron)]);
+    }
     let account = if !ui.spotify_status.account_name.is_empty() {
         ui.spotify_status.account_name.clone()
-    } else if ui.spotify_status.web_api_signed_in {
-        "Signed in".into()
     } else {
-        "Sign in required".into()
+        "Signed in".into()
     };
     Page::rows(vec![
         row("Liked Songs", "sp:liked", "").with_kind(RowKind::Chevron),
@@ -292,8 +303,8 @@ pub(crate) fn settings_page(ui: &Ui, m: &AppModel) -> Page {
             .with_kind(RowKind::Chevron),
         );
     }
-    if st.web_api_signed_in || st.soloist_logged_in {
-        rows.push(row("Sign Out", "sp:logout", ""));
+    if st.web_api_signed_in {
+        rows.push(row("Sign Out of Library", "sp:logout", ""));
     }
     let mut page = Page::rows(rows);
     if let Some(err) = &st.last_error {

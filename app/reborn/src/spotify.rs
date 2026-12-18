@@ -190,7 +190,7 @@ impl SpotifyController {
 
     fn start_backend(&mut self) {
         if self.auth.soloist_api_key.is_empty() {
-            self.status.last_error = Some("Sign in with your own Soloist key and client ID".into());
+            self.status.last_error = Some("Open Spotify setup to connect this player".into());
             return;
         }
         let sock_path = self.root.join("cache/spotify-pcm.sock");
@@ -227,7 +227,7 @@ impl SpotifyController {
                     p.is_dir().then_some(p)
                 });
             let cfg = SoloistConfig {
-                binary_path: None,
+                binary_path: Some(reborn_platform::spotify::installer::binary(&self.auth_path)),
                 shim_lib_dir: shim_dir,
                 pulse_socket: sock_path,
                 data_dir: self.root.join("state/spotify/soloist"),
@@ -841,6 +841,13 @@ impl SpotifyController {
                     }
                     out.push(ControllerEvent::StatusChanged);
                     out.push(ControllerEvent::Notice("Signed in to Spotify".into()));
+                }
+                PortalEvent::EngineInstalled => {
+                    if self.enabled && !self.auth.soloist_api_key.is_empty() {
+                        self.stop_backend();
+                        self.start_backend();
+                    }
+                    out.push(ControllerEvent::Notice("Soloist installed".into()));
                 }
                 PortalEvent::Failed(err) => {
                     self.status.last_error = Some(err.clone());

@@ -1,10 +1,10 @@
 # Y2Reborn
 
-> [Community website and Updater CE instructions](https://jpe230.github.io/Y2Reborn/#install) · [Sign in](https://jpe230.github.io/Y2Reborn/#account)
+> [Installation status](https://jpe230.github.io/Y2Reborn/#install) · [Sign in](https://jpe230.github.io/Y2Reborn/setup/)
 > **Community Spotify preview for baseline 322**
 > Read the [setup and release notes](tools/spotify-release/README.md) before installing.
 > The upstream release links below refer to the standard player. Upstream updates can replace this preview.
-> Each owner supplies their own Soloist download, API key and Web API client ID.
+> The [source-built firmware](https://github.com/Jpe230/Y2Linux/tree/spotify-preview) is still under test. The phone wizard installs Soloist after flashing. Each owner supplies a Soloist key and optionally a Web API Client ID.
 > Never post keys, authorization links, device data or private images in an issue.
 
 This branch adds Spotify playback, library browsing, and Cover Flow for saved albums.
